@@ -9,7 +9,6 @@ import pwd
 import re
 import secrets
 import smtplib
-import spwd
 import subprocess
 import sys
 import tempfile
@@ -1586,15 +1585,23 @@ def regenerate_domain_certificate(payload):
     run(["/usr/bin/systemctl", "reload", "nginx"], timeout=30)
     return {"domain":domain, "certificate":str(cert), "regenerated":True}
 
+def account_locked(username):
+    try:
+        result = subprocess.run(["/usr/bin/getent", "shadow", username], capture_output=True, text=True, timeout=10)
+        fields = result.stdout.strip().split(":")
+        return result.returncode != 0 or len(fields) < 2 or not fields[1] or fields[1].startswith(("!", "*"))
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+
+
 def list_users():
     users = []
     for entry in pwd.getpwall():
         if entry.pw_uid < 1000 or entry.pw_uid >= 60000:
             continue
-        try:
-            locked = spwd.getspnam(entry.pw_name).sp_pwdp.startswith(("!", "*"))
-        except (KeyError, PermissionError):
-            locked = True
+        # getent retains NSS support without the spwd module removed in Python 3.13.
+        # Never return or log the shadow entry to the caller.
+        locked = account_locked(entry.pw_name)
         try:
             stamp = os.stat(entry.pw_dir).st_ctime
             created = dt.datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M")

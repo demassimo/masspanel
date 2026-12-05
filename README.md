@@ -52,9 +52,16 @@ compatibility or feature parity with another product.
 
 ## Install
 
-Use a new Ubuntu 24.04 LTS server with a public static IPv4 address. Read [INSTALL.md](INSTALL.md), prepare DNS and PTR records, extract a versioned release, and run `sudo ./setup.sh`. The command prints a one-time setup URL on port 8080. The port is closed after installation succeeds.
+Use a new Ubuntu 24.04 LTS server with a public static IPv4 address. Read [INSTALL.md](INSTALL.md), prepare DNS and PTR records, extract a versioned release, and run `sudo ./setup.sh`. The command prints a private setup URL reachable through an SSH tunnel; no public setup port is opened. Read-only planning and preflight checks are available before installation.
 
 Download the newest signed package from [GitHub Releases](https://github.com/demassimo/masspanel/releases). MassPanel is currently a public beta; begin with a clean test server and maintain independent backups.
+
+Ubuntu, Debian, AlmaLinux and Rocky Linux are the targets for the portable full
+hosting + Grommunio release. The additional OS profiles currently support planning
+and installer tests; their full installations remain gated pending runtime and
+clean-VM validation. See [platform status](docs/PLATFORMS.md) and
+[release readiness](docs/RELEASE_READINESS.md). OS profiles are not a claim of
+production support.
 
 ## Public demo
 

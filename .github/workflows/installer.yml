@@ -1,0 +1,40 @@
+name: Installer compatibility
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'debian:13', 'almalinux:9', 'rockylinux:9']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check installer behavior and package availability
+        run: >-
+          docker run --rm --memory=1536m --pids-limit=256
+          --security-opt=no-new-privileges
+          --mount type=bind,source="$GITHUB_WORKSPACE",target=/src,readonly
+          "${{ matrix.image }}" bash /src/qa/container-installer-tests.sh
+  backend-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r backend/requirements.txt
+      - run: python -m unittest discover -s qa
+      - name: Shell syntax
+        run: find deploy installer -name '*.sh' -print0 | xargs -0 -n1 bash -n
+      - name: Build and verify source-inclusive release
+        run: |
+          python tools/build-release.py /tmp/masspanel.tar.gz --require-clean
+          mkdir /tmp/masspanel-release
+          tar -xzf /tmp/masspanel.tar.gz -C /tmp/masspanel-release
+          python /tmp/masspanel-release/installer/release.py /tmp/masspanel-release

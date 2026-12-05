@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "architectures": ["x86_64"],
+  "platforms": [
+    {"id": "ubuntu", "version": "22.04", "label": "Ubuntu 22.04 LTS", "family": "deb", "php": "8.1", "python": "python3", "grommunio_repository": null, "installation": "candidate"},
+    {"id": "ubuntu", "version": "24.04", "label": "Ubuntu 24.04 LTS", "family": "deb", "php": "8.3", "python": "python3", "grommunio_repository": "Ubuntu_24.04", "installation": "beta"},
+    {"id": "debian", "version": "12", "label": "Debian 12", "family": "deb", "php": "8.2", "python": "python3", "grommunio_repository": "Debian_12", "installation": "candidate"},
+    {"id": "debian", "version": "13", "label": "Debian 13", "family": "deb", "php": "8.4", "python": "python3", "grommunio_repository": "Debian_13", "installation": "candidate"},
+    {"id": "almalinux", "version": "9", "label": "AlmaLinux 9", "family": "rpm", "php": "distribution", "python": "python3.11", "grommunio_repository": null, "installation": "candidate"},
+    {"id": "rocky", "version": "9", "label": "Rocky Linux 9", "family": "rpm", "php": "distribution", "python": "python3.11", "grommunio_repository": null, "installation": "candidate"}
+  ]
+}
