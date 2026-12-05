@@ -99,3 +99,19 @@ Do not report vulnerabilities in public issues.
 ## Keywords
 
 `hosting control panel` · `source-available hosting panel` · `DirectAdmin alternative` · `CyberPanel alternative` · `Plesk alternative` · `web hosting panel` · `Ubuntu hosting control panel` · `Nginx control panel` · `mail server control panel` · `Gromox` · `grommunio Web`
+
+## Public-release development preview
+
+The public-release feature branch adds account two-factor authentication and
+revocable sessions, guided setup checks, DNS mail diagnostics, operational
+alerts, signed webhooks, scoped automation tokens/jobs, DirectAdmin migration,
+S3 website backup destinations, WordPress snapshots and encrypted server
+recovery tooling. These changes are not a production release.
+
+Read [implementation status and remaining gates](docs/PUBLIC_RELEASE.md),
+[recovery coverage and rehearsal](docs/RECOVERY.md),
+[the automation API](docs/AUTOMATION.md), and
+[DirectAdmin migration](docs/DIRECTADMIN_IMPORT.md). Full multi-OS hosting and
+Grommunio validation, selective client recovery and the remaining features are
+explicitly tracked there. Existing sessions require sign-in after upgrading to
+the server-side session registry. No pricing or licence terms change here.

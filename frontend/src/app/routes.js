@@ -1,4 +1,8 @@
 export const ROUTES = {
+  imports: '/imports',
+  account: '/account-security',
+  operations: '/getting-started',
+  automation: '/automation',
   overview: '/dashboard',
   users: '/users',
   websites: '/websites',

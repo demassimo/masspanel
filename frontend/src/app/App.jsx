@@ -8,6 +8,10 @@ import '../database-viewer.css';
 import '../tool-links.css';
 
 const pages = {
+  imports: lazy(() => import('../pages/ImportsPage.jsx')),
+  account: lazy(() => import('../pages/AccountSecurityPage.jsx')),
+  operations: lazy(() => import('../pages/OperationsPage.jsx')),
+  automation: lazy(() => import('../pages/AutomationPage.jsx')),
   overview: lazy(() => import('../pages/DashboardPage.jsx')),
   users: lazy(() => import('../pages/UsersPage.jsx')),
   websites: lazy(() => import('../pages/WebsitesPage.jsx')),

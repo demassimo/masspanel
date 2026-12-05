@@ -45,7 +45,7 @@ def runtime_for(profile):
     php = profile['php']
     common = ['nginx', 'openssl', 'sudo', 'ca-certificates', 'curl', 'acl', 'bzip2', 'unzip']
     if profile['family'] == 'deb':
-        packages = common + ['python3', 'python3-venv', 'python3-pip', 'cron', 'rclone',
+        packages = common + ['python3', 'python3-venv', 'python3-pip', 'cron', 'rclone', 'restic',
                              'mariadb-server', 'bind9', 'bind9-utils', 'certbot']
         packages += ['php'+php+'-'+x for x in ('fpm', 'mysql', 'curl', 'gd', 'intl', 'mbstring', 'xml', 'zip')]
         runtime = {'package_manager': 'apt-get', 'php_service': 'php'+php+'-fpm',
@@ -53,7 +53,7 @@ def runtime_for(profile):
                    'dns_user': 'bind', 'dns_service': 'named', 'dns_include': '/etc/bind/masspanel-zones.conf',
                    'dns_zones': '/var/lib/bind/masspanel', 'cron_service': 'cron'}
     else:
-        packages = common + ['python3.11', 'python3.11-pip', 'cronie', 'rclone',
+        packages = common + ['python3.11', 'python3.11-pip', 'cronie', 'rclone', 'restic',
                              'mariadb-server', 'bind', 'bind-utils', 'certbot',
                              'php-fpm', 'php-mysqlnd', 'php-gd', 'php-intl', 'php-mbstring',
                              'php-xml', 'php-pecl-zip', 'policycoreutils-python-utils']

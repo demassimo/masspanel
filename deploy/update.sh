@@ -2,9 +2,9 @@
 set -euo pipefail
 test "${EUID}" -eq 0
 
-if ! command -v rclone >/dev/null 2>&1 || ! command -v cron >/dev/null 2>&1; then
+if ! command -v rclone >/dev/null 2>&1 || ! command -v cron >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get update
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cron rclone
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cron rclone restic
 fi
 stage=${MASSPANEL_UPDATE_STAGE:-/tmp/masspanel-update}
 test -f "$stage/backend/app.py"
@@ -15,6 +15,9 @@ if test -f "$stage/deploy/write-runtime-lock.py"; then
   /usr/local/libexec/masspanel-write-runtime-lock
 fi
 install -m 0640 -o root -g masspanel "$stage/backend/app.py" /opt/masspanel/backend/app.py
+for module in account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
+  install -m 0640 -o root -g masspanel "$stage/backend/$module" "/opt/masspanel/backend/$module"
+done
 install -m 0640 -o root -g masspanel "$stage/backend/helper.py" /opt/masspanel/backend/helper.py
 install -m 0750 -o root -g masspanel "$stage/backend/scheduled_backup.py" /opt/masspanel/backend/scheduled_backup.py
 install -m 0644 -o root -g masspanel "$stage/backend/license_public.pem" /opt/masspanel/backend/license_public.pem
@@ -88,3 +91,10 @@ fi
 if test -x "$stage/deploy/install-updater.sh"; then
   MASSPANEL_STAGE_DIR="$stage" "$stage/deploy/install-updater.sh"
 fi
+
+install -m 0644 -o root -g root "$stage/deploy/masspanel-operations.service" /etc/systemd/system/masspanel-operations.service
+install -m 0644 -o root -g root "$stage/deploy/masspanel-operations.timer" /etc/systemd/system/masspanel-operations.timer
+systemctl daemon-reload
+systemctl enable --now masspanel-operations.timer
+
+install -m 0755 -o root -g root "$stage/tools/recovery.py" /usr/local/sbin/masspanel-recovery
