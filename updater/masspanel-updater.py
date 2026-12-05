@@ -97,6 +97,7 @@ def backup(version):
         run(["/usr/bin/tar","--acls","--xattrs","--numeric-owner","-czf",str(path),"-C","/",*existing,"-C",directory,'var/lib/masspanel/masspanel.db'],timeout=1800)
     return path
 def restore(snapshot):
+    operations_active = run(["/usr/bin/systemctl", "is-active", "--quiet", "masspanel-operations.timer"], check=False).returncode == 0
     run(["/usr/bin/systemctl","stop","masspanel-operations.timer","masspanel-operations.service"],check=False)
     run(["/usr/bin/systemctl","stop","masspanel"],check=False)
     with tarfile.open(snapshot, 'r:gz') as archive:
@@ -110,6 +111,8 @@ def restore(snapshot):
         if owned.is_dir() and not owned.is_symlink(): shutil.rmtree(owned)
     run(["/usr/bin/tar","--acls","--xattrs","--numeric-owner","-xzf",str(snapshot),"-C","/"],timeout=1800)
     run(["/usr/bin/systemctl","daemon-reload"]); run(["/usr/sbin/nginx","-t"]); run(["/usr/bin/systemctl","restart","masspanel","nginx"])
+    if operations_active and Path('/etc/systemd/system/masspanel-operations.timer').exists():
+        run(['/usr/bin/systemctl', 'start', 'masspanel-operations.timer'])
 def healthcheck():
     run(["/opt/masspanel/venv/bin/python","-m","py_compile","/opt/masspanel/backend/app.py","/usr/local/libexec/masspanel-helper","/opt/masspanel/backend/scheduled_backup.py"])
     run(["/usr/sbin/nginx","-t"]); run(["/usr/bin/systemctl","is-active","--quiet","masspanel","nginx"])
@@ -125,6 +128,7 @@ def apply(manifest=None):
     if os.geteuid()!=0: raise RuntimeError("Updates must run as root.")
     manifest,available=(check() if manifest is None else (manifest,True)); version,artifact=verify_manifest(manifest)
     if not available: return
+    operations_active = run(["/usr/bin/systemctl", "is-active", "--quiet", "masspanel-operations.timer"], check=False).returncode == 0
     work=Path(tempfile.mkdtemp(prefix="masspanel-update-",dir=str(ROOT))); snapshot=None
     try:
         write_status(state="downloading",available_version=version,message="Downloading signed release.")
@@ -151,7 +155,7 @@ def apply(manifest=None):
             except Exception as rollback_exc: write_status(state="rollback_failed",message=f"Update failed: {exc}; rollback also failed: {rollback_exc}",snapshot=str(snapshot)); raise
         raise
     finally:
-        if Path('/etc/systemd/system/masspanel-operations.timer').exists():
+        if operations_active and Path('/etc/systemd/system/masspanel-operations.timer').exists():
             run(['/usr/bin/systemctl','start','masspanel-operations.timer'],check=False)
         shutil.rmtree(work,ignore_errors=True)
 def rollback(snapshot_name=""):
