@@ -1,4 +1,9 @@
 import base64
+import sys
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+from account_security import Security
+from operations import Operations
+from automation import Automation
 import hmac
 import hashlib
 import html
@@ -36,6 +41,7 @@ from flask import Flask, jsonify, request, session, send_file, Response, make_re
 from werkzeug.middleware.proxy_fix import ProxyFix
 from jinja2 import BaseLoader, StrictUndefined, TemplateError, select_autoescape
 from jinja2.sandbox import SandboxedEnvironment
+from passwords import verify_password, supported_legacy_hash
 
 BASE = Path(os.environ.get("MASSPANEL_STATE_DIR", "/var/lib/masspanel"))
 DB_PATH = BASE / "masspanel.db"
@@ -55,7 +61,7 @@ CRON_FIELD = re.compile(r"^[0-9*/?,\-]+$")
 DB_NAME = re.compile(r"^[a-z][a-z0-9_]{2,31}$")
 DNS_TYPES = {"A", "AAAA", "CNAME", "MX", "TXT", "NS", "SPF", "SRV"}
 SHELLS = {"/bin/bash", "/bin/sh", "/usr/sbin/nologin"}
-SSL_MODES = {"disabled", "self", "letsencrypt"}
+SSL_MODES = {"disabled", "self", "letsencrypt", "imported"}
 TICKET_PRIORITIES = {"low", "normal", "high", "urgent"}
 TICKET_STATUS = {"open", "in_progress", "closed"}
 PUBLIC_SUFFIX_FILE = Path("/usr/share/publicsuffix/public_suffix_list.dat")
@@ -267,6 +273,17 @@ def _ensure_table(conn):
               created_by TEXT NOT NULL,
               created_at TEXT NOT NULL,
               FOREIGN KEY(domain) REFERENCES domains(domain) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS imported_databases(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              owner TEXT NOT NULL,
+              domain TEXT NOT NULL,
+              db_name TEXT NOT NULL UNIQUE,
+              db_user TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              created_by TEXT NOT NULL,
+              FOREIGN KEY(domain) REFERENCES domains(domain) ON DELETE RESTRICT
             );
 
             CREATE TABLE IF NOT EXISTS panel_settings(
@@ -589,6 +606,9 @@ def init_db():
     BACKUP_DIR.mkdir(mode=0o750, parents=True, exist_ok=True)
     with db() as c:
         _ensure_table(c)
+        security.initialize(c)
+        operations.initialize(c)
+        automation.initialize(c)
 
 
 def audit(action, target=None, outcome="success", actor=None):
@@ -774,9 +794,65 @@ def system_updates_rollback():
     return jsonify(result), 202
 
 
+@app.get("/api/imports/directadmin")
+@require_auth
+@require_admin
+def directadmin_import_list():
+    try:
+        result = helper({"operation": "directadmin_import", "action": "list"})
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 502
+    return jsonify(result)
+
+
+@app.get("/api/imports/directadmin/<job>")
+@require_auth
+@require_admin
+def directadmin_import_status(job):
+    if not re.fullmatch(r"[a-f0-9]{32}", job):
+        return jsonify(error="Invalid import job."), 400
+    try:
+        result = helper({"operation": "directadmin_import", "action": "status", "job": job})
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(result)
+
+
+@app.post("/api/imports/directadmin")
+@require_auth
+@require_admin
+@require_csrf
+def directadmin_import_action():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or data.get("action") not in {"inspect", "start"}:
+        return jsonify(error="Choose inspection or restore."), 400
+    if limited((session["username"], "import"), 30, 3600):
+        return jsonify(error="Too many import requests. Try again later."), 429
+    payload = {"operation": "directadmin_import", "action": data["action"],
+               "actor": session["username"]}
+    if data["action"] == "inspect":
+        files = data.get("files")
+        if not isinstance(files, list) or not 1 <= len(files) <= 1000 or any(not isinstance(x, str) or len(x) > 160 for x in files):
+            return jsonify(error="Select valid staged backup files."), 400
+        payload["files"] = files
+    else:
+        if not isinstance(data.get("job"), str) or not re.fullmatch(r"[a-f0-9]{32}", data["job"]):
+            return jsonify(error="Invalid import job."), 400
+        payload.update(job=data["job"], confirm=data.get("confirm") is True,
+                       merge_admin=data.get("merge_admin") is True)
+    try:
+        result = helper(payload)
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 400
+    audit("directadmin." + data["action"], result.get("job", ""))
+    return jsonify(result), 202
+
+
 def helper(payload):
     operation = payload.get("operation")
-    if operation in {"wordpress_install", "application_install", "wordpress_action", "application_action", "domain_config", "domain_certificate_regenerate", "mail_certificate", "panel_certificate", "storefront_certificate"}:
+    if operation == "wordpress_action":
+        timeout = 1800
+    elif operation in {"wordpress_install", "application_install", "wordpress_action", "application_action", "domain_config", "domain_certificate_regenerate", "mail_certificate", "panel_certificate", "storefront_certificate"}:
         timeout = 420
     elif operation == "grommunio_domain_delete":
         timeout = 420
@@ -1135,30 +1211,37 @@ def live():
 
 @app.post("/api/login")
 def login():
-    if limited((request.remote_addr, "login"), 8, 900):
+    if security.limited("login-ip:" + str(request.remote_addr), 30, 900):
         return jsonify(error="Too many sign-in attempts. Try again later."), 429
 
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict): return jsonify(error='Invalid sign-in request.'), 400
     username = data.get("username", "")
     password = data.get("password", "")
+    if not isinstance(username, str) or not USERNAME.fullmatch(username) or not isinstance(password, str) or not 1 <= len(password) <= 256:
+        return jsonify(error='Invalid username or password.'), 401
     with db() as c:
         row = c.execute(
             "SELECT username,password_hash,role,system_username "
             "FROM accounts WHERE username=? AND active=1",
             (username,),
         ).fetchone()
-    valid = False
-    if row:
-        try:
-            valid = ph.verify(row["password_hash"], password)
-        except VerifyMismatchError:
-            pass
+    if security.limited("login-account:" + str(username), 15, 900):
+        return jsonify(error="Too many sign-in attempts. Try again later."), 429
+    valid = bool(row and verify_password(ph, row['password_hash'], password))
 
     if not valid:
         app.logger.warning("MASSPANEL_AUTH_FAILURE ip=%s username=%s", request.remote_addr, str(username)[:64])
         audit("login", outcome="failed", actor=username[:64] or "anonymous")
         return jsonify(error="Invalid username or password."), 401
 
+    if security.enabled(username) and not security.verify(username, data.get("code")):
+        audit("login.mfa", outcome="failed", actor=username)
+        return jsonify(error="Enter a valid authenticator or recovery code.", mfa_required=True), 401
+
+    if supported_legacy_hash(row['password_hash']):
+        with db() as c:
+            c.execute('UPDATE accounts SET password_hash=? WHERE username=? AND password_hash=?', (ph.hash(password), username, row['password_hash']))
     session.clear()
     session.permanent = True
     session.update(
@@ -1167,6 +1250,7 @@ def login():
         system_username=row["system_username"],
         csrf=secrets.token_urlsafe(32),
     )
+    security.create_session(row["username"])
     audit("login")
     if row["role"] == "admin":
         try: helper({"operation":"firewall_trust_admin_ip", "ip":request.remote_addr})
@@ -1196,6 +1280,9 @@ def get_session():
 @require_csrf
 def logout():
     audit("logout")
+    from account_security import digest
+    with db() as c:
+        c.execute("DELETE FROM browser_sessions WHERE id=?", (digest(session.get("sid", "")),))
     session.clear()
     return jsonify(ok=True)
 
@@ -1845,7 +1932,7 @@ def lock_user(username):
             account = c.execute("SELECT username,system_username,active FROM accounts WHERE system_username=? AND role='client'", (username,)).fetchone()
             if not account: return jsonify(error="Client account not found."), 404
             domains = [dict(row) for row in c.execute(
-                "SELECT d.domain,d.owner,d.webroot,d.ssl_mode,d.suspended,EXISTS(SELECT 1 FROM app_installations a WHERE a.domain=d.domain AND a.app_type='wordpress') AS wordpress FROM domains d WHERE d.owner=? ORDER BY d.domain",
+                "SELECT d.domain,d.owner,d.webroot,d.ssl_mode,d.suspended,(d.php_enabled OR EXISTS(SELECT 1 FROM app_installations a WHERE a.domain=d.domain AND a.app_type='wordpress')) AS wordpress FROM domains d WHERE d.owner=? ORDER BY d.domain",
                 (username,),
             )]
             addresses = [row["full_email"] for row in c.execute(
@@ -1886,7 +1973,7 @@ def unlock_user(username):
             account = c.execute("SELECT username,system_username,active FROM accounts WHERE system_username=? AND role='client'", (username,)).fetchone()
             if not account: return jsonify(error="Client account not found."), 404
             domains = [dict(row) for row in c.execute(
-                "SELECT d.domain,d.owner,d.webroot,d.ssl_mode,COALESCE(s.was_suspended,0) AS restore_suspended,EXISTS(SELECT 1 FROM app_installations a WHERE a.domain=d.domain AND a.app_type='wordpress') AS wordpress FROM domains d LEFT JOIN account_suspension_domains s ON s.username=? AND s.domain=d.domain WHERE d.owner=? ORDER BY d.domain",
+                "SELECT d.domain,d.owner,d.webroot,d.ssl_mode,COALESCE(s.was_suspended,0) AS restore_suspended,(d.php_enabled OR EXISTS(SELECT 1 FROM app_installations a WHERE a.domain=d.domain AND a.app_type='wordpress')) AS wordpress FROM domains d LEFT JOIN account_suspension_domains s ON s.username=? AND s.domain=d.domain WHERE d.owner=? ORDER BY d.domain",
                 (username,username),
             )]
             addresses = [row["full_email"] for row in c.execute(
@@ -1930,6 +2017,7 @@ def set_user_password(username):
         helper({"operation": "password", "username": username, "password": password})
         with db() as c:
             c.execute("UPDATE accounts SET password_hash=? WHERE username=?", (ph.hash(password), username))
+        security.revoke(username)
         audit("user.password", username)
         return jsonify(ok=True)
     except (RuntimeError, sqlite3.Error) as exc:
@@ -1964,7 +2052,7 @@ def set_account_password():
             if not current_password:
                 return jsonify(error="Current password is required."), 400
             try:
-                if not ph.verify(row["password_hash"], current_password):
+                if not verify_password(ph, row["password_hash"], current_password):
                     return jsonify(error="Current password is incorrect."), 401
             except VerifyMismatchError:
                 return jsonify(error="Current password is incorrect."), 401
@@ -1985,6 +2073,7 @@ def set_account_password():
             audit("account.password", username, "failed")
             return jsonify(error=str(exc)), 400
 
+    security.revoke(username)
     audit("account.password", username)
     return jsonify(ok=True)
 
@@ -2200,12 +2289,12 @@ def create_domain():
 def suspend_domain(domain):
     domain = domain.lower().strip().strip(".")
     with db() as c:
-        row = c.execute("SELECT domain,owner,webroot,ssl_mode FROM domains WHERE domain=?", (domain,)).fetchone()
+        row = c.execute("SELECT domain,owner,webroot,ssl_mode,php_enabled FROM domains WHERE domain=?", (domain,)).fetchone()
         if not row:
             return jsonify(error="Domain not found."), 404
         wordpress = bool(c.execute("SELECT 1 FROM app_installations WHERE domain=? AND app_type='wordpress'", (domain,)).fetchone())
         try:
-            helper({"operation": "domain_config", "domain": domain, "owner": row["owner"], "webroot": row["webroot"], "ssl_mode": row["ssl_mode"], "suspended": True, "wordpress": wordpress})
+            helper({"operation": "domain_config", "domain": domain, "owner": row["owner"], "webroot": row["webroot"], "ssl_mode": row["ssl_mode"], "suspended": True, "wordpress": wordpress or bool(row["php_enabled"])})
         except RuntimeError as exc:
             return jsonify(error=str(exc)), 400
         c.execute("UPDATE domains SET suspended=1 WHERE domain=?", (domain,))
@@ -2220,12 +2309,12 @@ def suspend_domain(domain):
 def unsuspend_domain(domain):
     domain = domain.lower().strip().strip(".")
     with db() as c:
-        row = c.execute("SELECT domain,owner,webroot,ssl_mode FROM domains WHERE domain=?", (domain,)).fetchone()
+        row = c.execute("SELECT domain,owner,webroot,ssl_mode,php_enabled FROM domains WHERE domain=?", (domain,)).fetchone()
         if not row:
             return jsonify(error="Domain not found."), 404
         wordpress = bool(c.execute("SELECT 1 FROM app_installations WHERE domain=? AND app_type='wordpress'", (domain,)).fetchone())
         try:
-            helper({"operation": "domain_config", "domain": domain, "owner": row["owner"], "webroot": row["webroot"], "ssl_mode": row["ssl_mode"], "suspended": False, "wordpress": wordpress})
+            helper({"operation": "domain_config", "domain": domain, "owner": row["owner"], "webroot": row["webroot"], "ssl_mode": row["ssl_mode"], "suspended": False, "wordpress": wordpress or bool(row["php_enabled"])})
         except RuntimeError as exc:
             return jsonify(error=str(exc)), 400
         c.execute("UPDATE domains SET suspended=0 WHERE domain=?", (domain,))
@@ -2246,10 +2335,10 @@ def set_domain_ssl(domain):
         row = _domain_context(c, domain, session.get("system_username", ""))
         if not row:
             return jsonify(error="Domain not found or access denied."), 404
-        state = c.execute("SELECT suspended FROM domains WHERE domain=?", (domain,)).fetchone()
+        state = c.execute("SELECT suspended,php_enabled FROM domains WHERE domain=?", (domain,)).fetchone()
         wordpress = bool(c.execute("SELECT 1 FROM app_installations WHERE domain=? AND app_type='wordpress'", (domain,)).fetchone())
         try:
-            helper({"operation": "domain_config", "domain": domain, "owner": row["owner"], "webroot": row["webroot"], "ssl_mode": mode, "suspended": bool(state["suspended"]), "wordpress": wordpress, "email": product_settings().get("support_email", "")})
+            helper({"operation": "domain_config", "domain": domain, "owner": row["owner"], "webroot": row["webroot"], "ssl_mode": mode, "suspended": bool(state["suspended"]), "wordpress": wordpress or bool(state["php_enabled"]), "email": product_settings().get("support_email", "")})
         except RuntimeError as exc:
             audit("domain.ssl", domain, "failed")
             return jsonify(error=str(exc)), 400
@@ -2272,6 +2361,8 @@ def delete_domain(domain):
         ).fetchone()
         if not row:
             return jsonify(error="Domain not found."), 404
+        if c.execute("SELECT 1 FROM imported_databases WHERE domain=?", (domain,)).fetchone():
+            return jsonify(error="This domain owns imported MariaDB databases. Review and archive those databases before deleting the domain."), 409
         child_mail = c.execute("SELECT domain FROM mail_domains WHERE zone_domain=? AND domain<>zone_domain", (domain,)).fetchone()
         if child_mail:
             return jsonify(error=f"Delete the email subdomain {child_mail['domain']} from Email & Groupware first."), 409
@@ -2447,7 +2538,7 @@ def install_wordpress(slug="wordpress"):
 def manage_app(app_id):
     payload = request.get_json(silent=True) or {}
     action = str(payload.get("action", ""))
-    if action not in {"update", "maintenance_on", "maintenance_off"}:
+    if action not in {"update", "maintenance_on", "maintenance_off", "backup", "restore", "snapshots"}:
         return jsonify(error="Unsupported application action."), 400
     with db() as c:
         row = c.execute("SELECT * FROM app_installations WHERE id=?", (app_id,)).fetchone()
@@ -2457,12 +2548,19 @@ def manage_app(app_id):
     try:
         slug = row["application_slug"] or "wordpress"
         operation = "wordpress_action" if APP_CATALOG.get(slug, {}).get("engine") == "wordpress" else "application_action"
-        result = helper({"operation": operation, "application_slug":slug, "owner": row["owner"], "domain": row["domain"], "action": action})
+        if action in {'backup', 'restore', 'snapshots'} and operation != 'wordpress_action':
+            return jsonify(error='Managed snapshots currently support WordPress only.'), 400
+        if action == 'restore' and not security.reauthenticate(payload):
+            return jsonify(error='Password and current second factor required for restoration.'), 403
+        with db() as c:
+            website = c.execute('SELECT webroot FROM domains WHERE domain=?', (row['domain'],)).fetchone()
+        result = helper({"operation": operation, "application_slug":slug, "owner": row["owner"], "domain": row["domain"], "webroot": website['webroot'], "action": action, 'snapshot': payload.get('snapshot')})
+        if action == 'snapshots': return jsonify(snapshots=result['snapshots'])
         maintenance = 1 if action == "maintenance_on" else 0 if action == "maintenance_off" else row["maintenance"]
         with db() as c:
             c.execute("UPDATE app_installations SET version=?,maintenance=?,updated_at=? WHERE id=?", (result["version"], maintenance, now(), app_id))
         audit("app.wordpress." + action, row["domain"])
-        return jsonify(ok=True, version=result["version"], maintenance=maintenance)
+        return jsonify(ok=True, version=result["version"], maintenance=maintenance, snapshot=result.get("snapshot"))
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
         audit("app.wordpress." + action, row["domain"], "failed")
         return jsonify(error=str(exc)), 400
@@ -3023,7 +3121,10 @@ def list_databases():
             app_rows = c.execute("SELECT id,owner,domain,db_name,db_user,application_slug,installed_at,installed_by,status FROM app_installations WHERE db_name<>'' AND db_name<>'pending' AND (?='' OR domain=?) ORDER BY domain,db_name", (domain,domain)).fetchall()
         else:
             app_rows = c.execute("SELECT id,owner,domain,db_name,db_user,application_slug,installed_at,installed_by,status FROM app_installations WHERE owner=? AND db_name<>'' AND db_name<>'pending' AND (?='' OR domain=?) ORDER BY domain,db_name", (session.get("system_username"),domain,domain)).fetchall()
+        imported = c.execute("SELECT * FROM imported_databases WHERE (?='' OR domain=?) AND (?='admin' OR owner=?) ORDER BY domain,db_name",
+                             (domain, domain, session['role'], session.get('system_username'))).fetchall()
     databases = [{**dict(r), "engine":"sqlite", "managed_application":False} for r in rows]
+    databases.extend({"id":f"import-{r['id']}","owner":r["owner"],"domain":r["domain"],"name":r["db_name"],"database_user":r["db_user"],"engine":"mariadb","managed_application":True,"application_slug":"directadmin","status":"active","created_at":r["created_at"],"created_by":r["created_by"]} for r in imported)
     databases.extend({"id":f"app-{r['id']}","owner":r["owner"],"domain":r["domain"],"name":r["db_name"],"database_user":r["db_user"],"engine":"mariadb","managed_application":True,"application_slug":r["application_slug"],"status":r["status"],"created_at":r["installed_at"],"created_by":r["installed_by"]} for r in app_rows)
     return jsonify(databases=databases)
 
@@ -3125,10 +3226,13 @@ def query_database(database_id):
 
 
 def _managed_database(database_ref):
-    match = re.fullmatch(r"app-(\d+)", str(database_ref))
+    match = re.fullmatch(r"(app|import)-(\d+)", str(database_ref))
     if not match: return None
     with db() as c:
-        row = c.execute("SELECT id,owner,domain,db_name,application_slug,status FROM app_installations WHERE id=? AND db_name<>'' AND db_name<>'pending'", (int(match.group(1)),)).fetchone()
+        if match.group(1) == 'import':
+            row = c.execute("SELECT id,owner,domain,db_name,'directadmin' AS application_slug,'active' AS status FROM imported_databases WHERE id=?", (int(match.group(2)),)).fetchone()
+        else:
+            row = c.execute("SELECT id,owner,domain,db_name,application_slug,status FROM app_installations WHERE id=? AND db_name<>'' AND db_name<>'pending'", (int(match.group(2)),)).fetchone()
     if not row or (session["role"] != "admin" and row["owner"] != session.get("system_username")): return None
     return row
 
@@ -3454,7 +3558,7 @@ def mail_status():
         hostname=hostname,
         ports=ports,
         ready=bool(hostname and all(ports.values())),
-        webmail_url=f"https://{hostname}/" if hostname else "",
+        webmail_url=f"https://{hostname}/web/" if hostname else "",
     )
 
 
@@ -4138,8 +4242,8 @@ def _public_backup_schedule(row):
 
 def _validate_backup_destination(payload):
     kind = str(payload.get("destination_type", "local")).lower().strip()
-    if kind not in {"local", "ftp", "sftp", "google_drive"}:
-        raise ValueError("Choose local storage, FTP, SFTP or Google Drive.")
+    if kind not in {"local", "ftp", "sftp", "google_drive", "s3"}:
+        raise ValueError("Choose local storage, FTP, SFTP, Google Drive or S3-compatible storage.")
     remote_path = str(payload.get("remote_path", "MassPanel")).strip().strip("/") or "MassPanel"
     if ".." in remote_path.split("/") or len(remote_path) > 240:
         raise ValueError("Choose a valid remote backup folder.")
@@ -4156,6 +4260,17 @@ def _validate_backup_destination(payload):
         if not 1 <= port <= 65535:
             raise ValueError("The remote port is invalid.")
         config = {"host":str(config["host"]).strip(), "port":port, "username":str(config["username"]).strip(), "password":str(config["password"])}
+    elif kind == 's3':
+        endpoint = str(config.get('endpoint', '')).strip()
+        parsed = urlparse(endpoint)
+        if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError('Use an HTTPS S3 endpoint without credentials or query parameters.')
+        if not all(isinstance(config.get(k), str) and config[k].strip() for k in ('access_key_id', 'secret_access_key', 'region')):
+            raise ValueError('S3 access key, secret key and region are required.')
+        if not re.fullmatch(r'[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]', remote_path.split('/')[0]):
+            raise ValueError('Remote path must begin with an S3 bucket name.')
+        config = {k: str(config[k]).strip() for k in ('access_key_id', 'secret_access_key', 'region')}
+        config['endpoint'] = endpoint
     else:
         token = config.get("token")
         if isinstance(token, str):
@@ -4465,6 +4580,10 @@ def _rclone_backup(row, local_filename):
         if obscured.returncode:
             raise RuntimeError("Could not protect the remote backup password.")
         parser[section] = {"type":kind, "host":settings["host"], "port":str(settings["port"]), "user":settings["username"], "pass":obscured.stdout.strip()}
+    elif kind == 's3':
+        parser[section] = {'type': 's3', 'provider': 'Other', 'env_auth': 'false',
+                           'endpoint': settings['endpoint'], 'region': settings['region'],
+                           'access_key_id': settings['access_key_id'], 'secret_access_key': settings['secret_access_key']}
     else:
         parser[section] = {"type":"drive", "scope":"drive.file", "token":json.dumps(settings["token"], separators=(",", ":"))}
         if settings.get("client_id"): parser[section]["client_id"] = settings["client_id"]
@@ -4886,6 +5005,24 @@ def cli():
         print("Administrator initialized.")
 
 
+@app.before_request
+def validate_new_api_payload():
+    prefixes = ('/api/account/security/', '/api/automation', '/api/v1/jobs', '/api/mail/diagnostics', '/api/operations/check')
+    if request.method in {'POST', 'PUT'} and request.path.startswith(prefixes):
+        if not isinstance(request.get_json(silent=True), dict):
+            return jsonify(error='A JSON object is required.'), 400
+
+
+class _PanelContext:
+    def __getattr__(self, name):
+        return globals()[name]
+
+automation = Automation(_PanelContext())
+automation.register()
+operations = Operations(_PanelContext())
+operations.register()
+security = Security(_PanelContext())
+security.register()
 init_db()
 if __name__ == "__main__":
     cli()

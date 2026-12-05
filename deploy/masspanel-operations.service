@@ -1,0 +1,15 @@
+[Unit]
+Description=MassPanel monitoring and automation worker
+After=masspanel.service network-online.target
+[Service]
+Type=oneshot
+User=masspanel
+Group=masspanel
+EnvironmentFile=/etc/masspanel/masspanel.env
+WorkingDirectory=/opt/masspanel/backend
+ExecStart=/opt/masspanel/venv/bin/python /opt/masspanel/backend/operations_worker.py
+TimeoutStartSec=900
+UMask=0077
+PrivateTmp=true
+# Provisioning uses the narrowly scoped MassPanel sudo helper.
+NoNewPrivileges=false

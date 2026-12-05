@@ -1,0 +1,16 @@
+.operations-page { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.operations-page header { margin-bottom: 24px; }
+.operations-page p { color: #526071; line-height: 1.6; }
+.ops-card { background: #fff; border: 1px solid #dce3e9; border-radius: 12px; padding: 24px; margin-bottom: 20px; }
+.ops-card h2 { margin-top: 0; }
+.ops-card form { display: grid; gap: 16px; max-width: 620px; }
+.ops-card label { display: grid; gap: 6px; font-weight: 600; }
+.ops-card input, .ops-card select, .ops-card textarea { padding: 10px 12px; border: 1px solid #b7c3cf; border-radius: 6px; min-width: 0; width: 100%; box-sizing: border-box; }
+.ops-card button { padding: 9px 14px; cursor: pointer; }
+.ops-card button:disabled { opacity: .6; cursor: wait; }
+.ops-secret { display: block; overflow-wrap: anywhere; white-space: pre-wrap; background: #eff4f8; padding: 16px; border-radius: 6px; }
+.ops-row { display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 14px 0; border-bottom: 1px solid #e6ecf1; }
+.ops-row > div { min-width: 0; overflow-wrap: anywhere; }
+.ops-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ops-tag { border-radius: 6px; background: #edf2f7; padding: 5px 9px; font-size: 13px; }
+@media(max-width: 640px) { .operations-page { padding: 12px; } .ops-card { padding: 16px; } .ops-row { align-items: flex-start; flex-direction: column; gap: 8px; } }

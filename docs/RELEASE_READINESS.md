@@ -41,3 +41,5 @@ existence or a successful checksum.
 
 The product remains a beta until this evidence exists. Marketing pages and OS
 badges should follow validated capabilities rather than predict them.
+
+See [PUBLIC_RELEASE.md](PUBLIC_RELEASE.md) for the feature-by-feature implementation and outstanding acceptance gates.

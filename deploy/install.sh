@@ -30,7 +30,7 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends nginx python3-venv python3-pip openssl sudo ca-certificates cron rclone
+apt-get install -y --no-install-recommends nginx python3-venv python3-pip openssl sudo ca-certificates cron rclone restic
 
 if ! id masspanel >/dev/null 2>&1; then
   useradd --system --home-dir /var/lib/masspanel --create-home --shell /usr/sbin/nologin masspanel
@@ -66,6 +66,7 @@ python3 "${STAGE_DIR}/installer/release.py" "${STAGE_DIR}" --files | \
   tar -C "${STAGE_DIR}" --null -T - -czf /usr/share/masspanel/source/masspanel-corresponding-source.tar.gz
 chmod 0644 /usr/share/masspanel/source/masspanel-corresponding-source.tar.gz
 
+install -m 0755 -o root -g root "${STAGE_DIR}/tools/recovery.py" /usr/local/sbin/masspanel-recovery
 install -m 0755 -o root -g root /opt/masspanel/backend/helper.py /usr/local/libexec/masspanel-helper
 install -m 0750 -o root -g masspanel "${STAGE_DIR}/backend/scheduled_backup.py" /opt/masspanel/backend/scheduled_backup.py
 install -m 0755 -o root -g root "${STAGE_DIR}/deploy/system-mail-sorter.py" /usr/local/libexec/masspanel-system-mail-sorter
@@ -113,7 +114,10 @@ install -m 0644 -o root -g root "${STAGE_DIR}/deploy/nginx-masspanel.conf" /etc/
 ln -sfn /etc/nginx/sites-available/masspanel /etc/nginx/sites-enabled/masspanel
 
 nginx -t
+install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-operations.service" /etc/systemd/system/masspanel-operations.service
+install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-operations.timer" /etc/systemd/system/masspanel-operations.timer
 systemctl daemon-reload
+systemctl enable --now masspanel-operations.timer
 systemctl enable --now masspanel nginx
 systemctl restart nginx
 

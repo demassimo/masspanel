@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Root-only, application-independent MassPanel release updater."""
+import sqlite3
 import argparse, base64, datetime as dt, fcntl, hashlib, json, os, re, shutil, ssl, subprocess, sys, tarfile, tempfile, time, urllib.request
 from pathlib import Path, PurePosixPath
 
@@ -84,12 +85,25 @@ def safe_extract(archive,destination):
 def backup(version):
     backups=ROOT/"backups"; backups.mkdir(mode=0o700,parents=True,exist_ok=True)
     path=backups/f"{version}-{dt.datetime.now().strftime('%Y%m%d%H%M%S')}.tar.gz"
-    candidates=["/opt/masspanel","/etc/masspanel","/var/lib/masspanel/masspanel.db","/opt/masspanel-updater/current","/etc/masspanel-updater","/usr/local/sbin/masspanel-update","/usr/local/libexec/masspanel-helper","/usr/local/libexec/masspanel-system-mail-sorter","/etc/systemd/system/masspanel.service","/etc/systemd/system/masspanel-updater.service","/etc/systemd/system/masspanel-updater.timer","/etc/nginx/sites-available/masspanel","/etc/nginx/sites-available/masspanel-panel-host","/etc/nginx/sites-enabled/masspanel","/etc/nginx/sites-enabled/masspanel-panel-host","/etc/nginx/snippets/masspanel-tools.conf"]
-    existing=[item.lstrip("/") for item in candidates if Path(item).exists() or Path(item).is_symlink()]
-    run(["/usr/bin/tar","--acls","--xattrs","--numeric-owner","-czf",str(path),"-C","/",*existing],timeout=1800)
+    candidates=["/etc/systemd/system/masspanel-operations.service","/etc/systemd/system/masspanel-operations.timer","/usr/local/sbin/masspanel-recovery","/opt/masspanel","/etc/masspanel","/var/lib/masspanel/masspanel.db","/opt/masspanel-updater/current","/etc/masspanel-updater","/usr/local/sbin/masspanel-update","/usr/local/libexec/masspanel-helper","/usr/local/libexec/masspanel-system-mail-sorter","/etc/systemd/system/masspanel.service","/etc/systemd/system/masspanel-updater.service","/etc/systemd/system/masspanel-updater.timer","/etc/nginx/sites-available/masspanel","/etc/nginx/sites-available/masspanel-panel-host","/etc/nginx/sites-enabled/masspanel","/etc/nginx/sites-enabled/masspanel-panel-host","/etc/nginx/snippets/masspanel-tools.conf"]
+    database = Path('/var/lib/masspanel/masspanel.db')
+    existing=[item.lstrip("/") for item in candidates if item != str(database) and (Path(item).exists() or Path(item).is_symlink())]
+    with tempfile.TemporaryDirectory(prefix='rollback-db-', dir=ROOT) as directory:
+        copy = Path(directory) / 'var/lib/masspanel/masspanel.db'
+        copy.parent.mkdir(parents=True)
+        with sqlite3.connect(database) as source, sqlite3.connect(copy) as target:
+            source.backup(target)
+        info = database.stat(); os.chown(copy, info.st_uid, info.st_gid); os.chmod(copy, info.st_mode & 0o777)
+        run(["/usr/bin/tar","--acls","--xattrs","--numeric-owner","-czf",str(path),"-C","/",*existing,"-C",directory,'var/lib/masspanel/masspanel.db'],timeout=1800)
     return path
 def restore(snapshot):
+    run(["/usr/bin/systemctl","stop","masspanel-operations.timer","masspanel-operations.service"],check=False)
     run(["/usr/bin/systemctl","stop","masspanel"],check=False)
+    with tarfile.open(snapshot, 'r:gz') as archive:
+        names = set(archive.getnames())
+    for optional in ('/etc/systemd/system/masspanel-operations.service', '/etc/systemd/system/masspanel-operations.timer', '/usr/local/sbin/masspanel-recovery'):
+        if optional.lstrip('/') not in names: Path(optional).unlink(missing_ok=True)
+    for suffix in ('-wal', '-shm'): Path('/var/lib/masspanel/masspanel.db' + suffix).unlink(missing_ok=True)
     # These two release-owned trees are replaced wholesale so files introduced
     # by a failed release cannot survive the rollback.
     for owned in (Path("/opt/masspanel"),Path("/opt/masspanel-updater/current")):
@@ -117,6 +131,7 @@ def apply(manifest=None):
         archive=work/"release.tar.gz"; download(artifact,archive)
         release=work/"release"; release.mkdir(); safe_extract(archive,release)
         if (release/"VERSION").read_text().strip()!=version or not (release/"deploy/update.sh").is_file(): raise RuntimeError("Release contents do not match the signed version.")
+        run(["/usr/bin/systemctl","stop","masspanel-operations.timer","masspanel-operations.service"],check=False)
         write_status(state="backing_up",message="Creating rollback snapshot."); snapshot=backup(current_version())
         write_status(state="installing",message="Applying release while the panel is stopped.",snapshot=str(snapshot))
         run(["/usr/bin/systemctl","stop","masspanel"])
@@ -135,7 +150,10 @@ def apply(manifest=None):
             try: restore(snapshot); write_status(state="rolled_back",message=f"Update failed and was rolled back: {exc}",snapshot=str(snapshot))
             except Exception as rollback_exc: write_status(state="rollback_failed",message=f"Update failed: {exc}; rollback also failed: {rollback_exc}",snapshot=str(snapshot)); raise
         raise
-    finally: shutil.rmtree(work,ignore_errors=True)
+    finally:
+        if Path('/etc/systemd/system/masspanel-operations.timer').exists():
+            run(['/usr/bin/systemctl','start','masspanel-operations.timer'],check=False)
+        shutil.rmtree(work,ignore_errors=True)
 def rollback(snapshot_name=""):
     backups=ROOT/"backups"; candidates=sorted(backups.glob("*.tar.gz"),key=lambda p:p.stat().st_mtime,reverse=True)
     snapshot=(backups/snapshot_name) if snapshot_name else (candidates[0] if candidates else None)

@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""One bounded worker tick. systemd prevents overlapping runs."""
+import json
+from app import app, automation, db, operations
+
+
+def main():
+    with app.app_context():
+        with db() as c:
+            previous = {r['key']: r['severity'] for r in c.execute('SELECT key,severity FROM operational_alerts WHERE resolved_at IS NULL')}
+        current = operations.collect_alerts()
+        for key, (severity, summary) in current.items():
+            if previous.get(key) != severity:
+                automation.event('alert.opened', {'key': key, 'severity': severity, 'summary': summary})
+        for key in previous.keys() - current.keys():
+            automation.event('alert.resolved', {'key': key})
+        automation.process_job()
+        automation.process_webhook()
+    print(json.dumps({'ok': True}))
+
+
+if __name__ == '__main__':
+    main()

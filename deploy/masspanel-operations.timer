@@ -1,0 +1,8 @@
+[Unit]
+Description=Check MassPanel health and process queued work
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+Persistent=true
+[Install]
+WantedBy=timers.target
