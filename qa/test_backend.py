@@ -31,7 +31,7 @@ class BackendFeatureTests(unittest.TestCase):
     def setUp(self):
         panel.attempts.clear()
         with panel.db() as c:
-            for table in ("wordpress_impersonation_tokens", "mail_impersonation_tokens", "ticket_replies", "support_tickets", "store_orders", "store_products", "account_suspension_domains", "app_installations", "backups", "backup_schedules", "email_accounts", "dns_records", "user_databases", "website_redirects", "mail_domains", "domains", "account_feature_overrides", "accounts", "package_features", "hosting_packages", "audit"):
+            for table in ("provisioning_jobs", "webhook_events", "webhook_settings", "operations_state", "operational_alerts", "automation_tokens", "auth_limits", "wordpress_impersonation_tokens", "mail_impersonation_tokens", "ticket_replies", "support_tickets", "store_orders", "store_products", "account_suspension_domains", "imported_databases", "app_installations", "backups", "backup_schedules", "email_accounts", "dns_records", "user_databases", "website_redirects", "mail_domains", "domains", "account_feature_overrides", "accounts", "package_features", "hosting_packages", "audit"):
                 c.execute(f"DELETE FROM {table}")
             stamp = panel.now()
             for username, role, system in (("admin", "admin", None), ("alice", "client", "alice"), ("bob", "client", "bob")):
@@ -112,7 +112,11 @@ class BackendFeatureTests(unittest.TestCase):
 
     def login_as(self, username, role, system_username=None):
         with self.client.session_transaction() as s:
-            s.clear(); s.update(username=username, role=role, system_username=system_username, csrf="token")
+            s.clear(); s.update(username=username, role=role, system_username=system_username, csrf="token", sid="test-" + username)
+        from account_security import digest
+        import time
+        with panel.db() as c:
+            c.execute("INSERT OR REPLACE INTO browser_sessions VALUES(?,?,?,?,?,?,?)", (digest("test-" + username), username, int(time.time()), int(time.time()), int(time.time()) + 1800, "test", "127.0.0.1"))
 
     def test_auth_csrf_and_tenant_boundaries(self):
         self.assertEqual(self.client.get("/api/domains").status_code, 401)
@@ -165,7 +169,7 @@ class BackendFeatureTests(unittest.TestCase):
         self.assertEqual(entered.status_code, 200)
         self.assertFalse(entered.get_json()["features"]["mail"])
         self.assertEqual(self.client.get("/api/emails").status_code, 403)
-        with self.client.session_transaction() as s: s.clear(); s.update(username="admin",role="admin",system_username=None,csrf="token")
+        self.login_as("admin", "admin")
         cleared = self.client.put("/api/users/alice/package", json={"package_id":None}, headers={"X-CSRF-Token":"token"})
         self.assertEqual(cleared.status_code, 200)
         with panel.db() as c: self.assertIsNone(c.execute("SELECT package_id FROM accounts WHERE username='alice'").fetchone()[0])

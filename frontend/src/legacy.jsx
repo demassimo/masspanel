@@ -10,14 +10,16 @@ import './apps.css';
 import PanelIcon from './components/PanelIcon.jsx';
 
 const pageLabel = {
+  imports: 'Imports',
+  account: 'Account security', operations: 'Getting started', automation: 'Automation',
   overview: 'Dashboard', users: 'Users', websites: 'Websites', apps: 'App Installer', files: 'File manager',
   tools: 'Hosting tools', store: 'Storefront',
   databases: 'Databases', backups: 'Backups', dns: 'Domains & DNS', email: 'Email & Groupware',
   security: 'Mail security', firewall: 'Firewall', storage: 'Server storage', updates: 'Updates', ssl: 'Certificates', tickets: 'Support', audit: 'Activity', licenses: 'Licences', settings: 'Settings',
 };
 
-const ADMIN_PAGES = ['overview', 'users', 'websites', 'apps', 'tools', 'store', 'files', 'databases', 'backups', 'dns', 'email', 'security', 'firewall', 'storage', 'updates', 'ssl', 'tickets', 'audit', 'licenses', 'settings'];
-const CLIENT_PAGES = ['overview', 'websites', 'apps', 'tools', 'files', 'databases', 'backups', 'dns', 'email', 'security', 'ssl', 'tickets', 'licenses', 'settings'];
+const ADMIN_PAGES = ['overview', 'imports', 'users', 'websites', 'apps', 'tools', 'store', 'files', 'databases', 'backups', 'dns', 'email', 'security', 'firewall', 'storage', 'updates', 'ssl', 'tickets', 'audit', 'licenses', 'account', 'operations', 'automation', 'settings'];
+const CLIENT_PAGES = ['overview', 'websites', 'apps', 'tools', 'files', 'databases', 'backups', 'dns', 'email', 'security', 'ssl', 'tickets', 'licenses', 'account', 'operations', 'settings'];
 const PAGE_FEATURE = { websites:'websites', apps:'wordpress', files:'files', databases:'databases', backups:'backups', dns:'dns', email:'mail', security:'mail', ssl:'ssl', tickets:'support' };
 function pagesForSession(session) {
   if (session.role === 'admin') return ADMIN_PAGES;
@@ -158,7 +160,7 @@ async function api(path, options = {}) {
     },
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || 'Request failed');
+  if (!r.ok) { const error = new Error(d.error || 'Request failed'); error.data = d; throw error; }
   return d;
 }
 
@@ -172,6 +174,8 @@ function joinPath(base, name) {
 function Login({ onLogin, product = DEFAULT_PRODUCT }) {
   const [u, setU] = useState('');
   const [p, setP] = useState('');
+  const [code, setCode] = useState('');
+  const [mfa, setMfa] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -180,9 +184,10 @@ function Login({ onLogin, product = DEFAULT_PRODUCT }) {
     setBusy(true);
     setError('');
     try {
-      onLogin(await api('/login', { method: 'POST', body: JSON.stringify({ username: u, password: p }) }));
+      onLogin(await api('/login', { method: 'POST', body: JSON.stringify({ username: u, password: p, code }) }));
     } catch (x) {
       setError(x.message);
+      if (x.data?.mfa_required) setMfa(true);
     } finally {
       setBusy(false);
     }
@@ -204,7 +209,8 @@ function Login({ onLogin, product = DEFAULT_PRODUCT }) {
             Password
             <input type="password" autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} required />
           </label>
-          {error && <div className="form-error">{error}</div>}
+          {mfa ? <label>Authenticator or recovery code<input autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} required autoFocus /></label> : null}
+          {error && <div role="alert" className="form-error">{error}</div>}
           <button className="primary wide" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
         {product.show_powered_by && <small className="powered-by">Powered by MassPanel · Free and self-hosted</small>}

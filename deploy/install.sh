@@ -7,6 +7,11 @@ if [[ ${EUID} -ne 0 ]]; then
 fi
 
 STAGE_DIR=${MASSPANEL_STAGE_DIR:-/tmp/masspanel-stage}
+python3 "${STAGE_DIR}/installer/release.py" "${STAGE_DIR}" >/dev/null
+if [[ -e /etc/masspanel/masspanel.env || -e /var/lib/masspanel/masspanel.db ]]; then
+  echo 'Existing MassPanel state found. Use the signed updater or a reviewed recovery procedure; installer will not overwrite it.' >&2
+  exit 2
+fi
 PANEL_ADMIN_USERNAME=${MASSPANEL_ADMIN_USERNAME:-admin}
 PANEL_PUBLIC_HOST=${MASSPANEL_PUBLIC_HOST:-$(hostname -f)}
 if [[ ! ${PANEL_ADMIN_USERNAME} =~ ^[a-z][a-z0-9_-]{2,31}$ ]]; then
@@ -25,7 +30,7 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends nginx python3-venv python3-pip openssl sudo ca-certificates cron rclone
+apt-get install -y --no-install-recommends nginx python3-venv python3-pip openssl sudo ca-certificates cron rclone restic
 
 if ! id masspanel >/dev/null 2>&1; then
   useradd --system --home-dir /var/lib/masspanel --create-home --shell /usr/sbin/nologin masspanel
@@ -57,9 +62,11 @@ install -m 0644 -o root -g root "${STAGE_DIR}"/third_party/licenses/* /usr/share
 install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-source.html" /usr/share/doc/masspanel/masspanel-source.html
 install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-source-offer.conf" /etc/grommunio-common/nginx/locations.d/05-masspanel-source-offer.conf
 install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-panel-source-offer.conf" /etc/nginx/snippets/masspanel-source-offer.conf
-tar --exclude='./third_party/source-archives/gromox-container-0.0.4.tar.gz' -czf /usr/share/masspanel/source/masspanel-corresponding-source.tar.gz -C "${STAGE_DIR}" .
+python3 "${STAGE_DIR}/installer/release.py" "${STAGE_DIR}" --files | \
+  tar -C "${STAGE_DIR}" --null -T - -czf /usr/share/masspanel/source/masspanel-corresponding-source.tar.gz
 chmod 0644 /usr/share/masspanel/source/masspanel-corresponding-source.tar.gz
 
+install -m 0755 -o root -g root "${STAGE_DIR}/tools/recovery.py" /usr/local/sbin/masspanel-recovery
 install -m 0755 -o root -g root /opt/masspanel/backend/helper.py /usr/local/libexec/masspanel-helper
 install -m 0750 -o root -g masspanel "${STAGE_DIR}/backend/scheduled_backup.py" /opt/masspanel/backend/scheduled_backup.py
 install -m 0755 -o root -g root "${STAGE_DIR}/deploy/system-mail-sorter.py" /usr/local/libexec/masspanel-system-mail-sorter
@@ -70,6 +77,10 @@ visudo -cf /etc/sudoers.d/masspanel
 
 python3 -m venv /opt/masspanel/venv
 /opt/masspanel/venv/bin/pip install --disable-pip-version-check --no-cache-dir -r /opt/masspanel/backend/requirements.txt
+# The journaled installer uses umask 077. Grant the service group access to
+# its runtime before init-admin; otherwise a clean install fails at runuser.
+chown -R root:masspanel /opt/masspanel/venv
+chmod -R u=rwX,g=rX,o= /opt/masspanel/venv
 install -m 0755 -o root -g root "${STAGE_DIR}/deploy/write-runtime-lock.py" /usr/local/libexec/masspanel-write-runtime-lock
 /usr/local/libexec/masspanel-write-runtime-lock
 
@@ -107,11 +118,14 @@ install -m 0644 -o root -g root "${STAGE_DIR}/deploy/nginx-masspanel.conf" /etc/
 ln -sfn /etc/nginx/sites-available/masspanel /etc/nginx/sites-enabled/masspanel
 
 nginx -t
+install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-operations.service" /etc/systemd/system/masspanel-operations.service
+install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-operations.timer" /etc/systemd/system/masspanel-operations.timer
 systemctl daemon-reload
+systemctl enable --now masspanel-operations.timer
 systemctl enable --now masspanel nginx
 systemctl restart nginx
 
-"${STAGE_DIR}/deploy/install-updater.sh"
+bash "${STAGE_DIR}/deploy/install-updater.sh"
 
 echo "MASSPANEL_URL=https://${PANEL_PUBLIC_HOST}:8443"
 echo "INITIAL_ADMIN_USERNAME=${PANEL_ADMIN_USERNAME}"

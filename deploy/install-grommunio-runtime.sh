@@ -17,7 +17,7 @@ apt-get update
 apt-get install -y --no-install-recommends gromox grommunio-web grommunio-admin-api grommunio-sync grommunio-dav postfix rspamd clamav-daemon certbot
 install -d -m 0755 /etc/grommunio-common/ssl /var/www/snappymail
 for unit in mariadb postfix rspamd gromox-http gromox-imap gromox-pop3 grommunio-admin-api; do systemctl enable --now "$unit" 2>/dev/null || true; done
-if [[ -x "$stage/deploy/configure-gromox-smtp-auth.sh" ]]; then "$stage/deploy/configure-gromox-smtp-auth.sh"; fi
+if [[ -f "$stage/deploy/configure-gromox-smtp-auth.sh" ]]; then bash "$stage/deploy/configure-gromox-smtp-auth.sh"; fi
 command -v grommunio-admin >/dev/null
 command -v gromox-mbop >/dev/null
 

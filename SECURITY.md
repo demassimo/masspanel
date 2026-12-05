@@ -21,3 +21,16 @@ Include the affected MassPanel version, component, reproduction steps and impact
 - Review audit, firewall, mail-security and update logs regularly.
 
 See [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) for trust boundaries.
+
+## Development security features
+
+The public-release branch adds TOTP with one-use recovery codes and revocable
+browser sessions. Enrolling an authenticator or changing a password revokes
+other sessions (password changes revoke all sessions). Upgrading from the old
+cookie-only scheme requires everyone to sign in again. Back up the panel secret
+key together with the encrypted authenticator database; protect both.
+
+Automation tokens are administrator-only and tenant-wide within their selected
+scopes. Do not distribute them to hosting customers. See
+[automation documentation](docs/AUTOMATION.md) for expiry and webhook verification.
+The private reporting contact still requires owner confirmation before launch.

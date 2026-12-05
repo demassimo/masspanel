@@ -9,7 +9,6 @@ import pwd
 import re
 import secrets
 import smtplib
-import spwd
 import subprocess
 import sys
 import tempfile
@@ -24,6 +23,7 @@ USERNAME = re.compile(r"^[a-z][a-z0-9_-]{2,31}$")
 DOMAIN = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 SHELLS = {"/bin/bash", "/bin/sh", "/usr/sbin/nologin"}
 PROTECTED = {"root", "massimo", "masspanel"}
+WP_SNAPSHOT_ROOT = Path("/var/lib/masspanel-wordpress")
 MAX_HELPER_INPUT = 4 * 1024 * 1024
 CLOUDFLARE_CONNECTIONS = Path("/etc/masspanel/cloudflare-connections.json")
 CLOUDFLARE_LEGACY_TOKEN = Path("/etc/masspanel/cloudflare-token")
@@ -85,7 +85,7 @@ def _mariadb_xml(sql, database=""):
 
 def _database_identifier(value, label="database"):
     value = str(value or "")
-    if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", value): fail(f"Invalid {label} name.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value): fail(f"Invalid {label} name.")
     return value
 
 
@@ -265,10 +265,21 @@ def domain_paths(domain, owner, webroot, require_exists=True):
     except KeyError: fail("Website owner does not exist.")
     home = Path(account.pw_dir).resolve(strict=True)
     expected_lexical = Path(account.pw_dir) / "domains" / domain / "public_html"
+    imported_roots = Path('/etc/masspanel/imported-webroots.json')
+    if imported_roots.exists():
+        info = imported_roots.lstat()
+        if imported_roots.is_symlink() or not imported_roots.is_file() or info.st_uid != 0 or info.st_mode & 0o022:
+            fail('Imported website paths must be protected by root.')
+        entry = json.loads(imported_roots.read_text()).get(domain)
+        if entry:
+            if entry.get('owner') != owner: fail('Imported website owner does not match.')
+            expected_lexical = Path(entry['webroot'])
+            if not expected_lexical.is_relative_to(Path(account.pw_dir) / 'domains') or '..' in expected_lexical.parts:
+                fail('Imported website root is outside the account domains directory.')
     supplied_lexical = Path(os.path.abspath(str(webroot)))
     if supplied_lexical != Path(os.path.abspath(str(expected_lexical))): fail("Invalid website root.")
     current = Path(account.pw_dir)
-    for component in ("domains", domain, "public_html"):
+    for component in expected_lexical.relative_to(Path(account.pw_dir)).parts:
         current = current / component
         if current.is_symlink(): fail("Website paths cannot contain symbolic links.")
     root = supplied_lexical.resolve(strict=require_exists)
@@ -284,10 +295,14 @@ def grant_panel_access(account, webroot):
 
 
 def write_domain_config(domain, webroot, ssl_mode="disabled", suspended=False, php_socket=None):
-    if ssl_mode not in {"disabled", "self", "letsencrypt"}: fail("Unsupported SSL mode.")
+    if ssl_mode not in {"disabled", "self", "letsencrypt", "imported"}: fail("Unsupported SSL mode.")
     if ssl_mode == "letsencrypt":
         cert = f"/etc/letsencrypt/live/{domain}/fullchain.pem"
         key = f"/etc/letsencrypt/live/{domain}/privkey.pem"
+    elif ssl_mode == "imported":
+        cert = f"/etc/masspanel/imported-tls/{domain}/fullchain.pem"
+        key = f"/etc/masspanel/imported-tls/{domain}/privkey.pem"
+        if not Path(cert).is_file() or not Path(key).is_file(): fail("Imported certificate files are unavailable.")
     else:
         cert = "/etc/masspanel/tls/masspanel.crt"
         key = "/etc/masspanel/tls/masspanel.key"
@@ -598,6 +613,8 @@ def dns_value(record_type, value):
 def sync_dns(payload):
     domain = payload.get("domain", "")
     if not isinstance(domain, str) or not DOMAIN.fullmatch(domain): fail("Invalid domain name.")
+    if (Path("/var/lib/bind/masspanel") / (domain + ".preserve")).exists():
+        fail("This imported zone contains records outside the panel editor's supported types. Manage the original zone file until those records have been reviewed; saving here would discard them.")
     primary_ns = str(payload.get("primary_ns") or f"ns1.{domain}").lower().strip().rstrip(".")
     secondary_ns = str(payload.get("secondary_ns") or f"ns2.{domain}").lower().strip().rstrip(".")
     if not DOMAIN.fullmatch(primary_ns) or not DOMAIN.fullmatch(secondary_ns) or primary_ns == secondary_ns:
@@ -651,12 +668,23 @@ def email_hash(payload):
     return {"password_hash": hashed}
 
 
+def grommunio_homeserver():
+    path = Path('/etc/masspanel/directadmin-import.json')
+    if not path.exists(): return '2'  # Preserve existing installations' default.
+    info = path.lstat()
+    if path.is_symlink() or not path.is_file() or info.st_uid != 0 or info.st_mode & 0o022:
+        fail('The mail import settings must be a protected root-owned regular file.')
+    value = json.loads(path.read_text()).get('homeserver', 0)
+    if type(value) is not int or not 0 <= value <= 65535: fail('Invalid Grommunio home server.')
+    return str(value)
+
+
 def grommunio_domain_create(payload):
     domain = str(payload.get("domain", "")).lower().strip().rstrip(".")
     if not DOMAIN.fullmatch(domain): fail("Invalid mail domain.")
     created = not grommunio_domain_users({"domain": domain})["exists"]
     if created:
-        run(["/usr/sbin/grommunio-admin", "domain", "create", "--homeserver", "2", "--maxUser", "1000", domain], timeout=90)
+        run(["/usr/sbin/grommunio-admin", "domain", "create", "--homeserver", grommunio_homeserver(), "--maxUser", "1000", domain], timeout=90)
     return {"domain": domain, "created": created}
 
 
@@ -713,7 +741,7 @@ def grommunio_email_create(payload):
         if len(password) < 12 or len(password) > 256: fail("Mailbox password must contain 12-256 characters.")
         shown = subprocess.run(["/usr/sbin/grommunio-admin", "user", "show", address], capture_output=True, text=True, timeout=30)
         if shown.returncode != 0:
-            run(["/usr/sbin/grommunio-admin", "user", "create", "--homeserver", "2", "--lang", "en_US",
+            run(["/usr/sbin/grommunio-admin", "user", "create", "--homeserver", grommunio_homeserver(), "--lang", "en_US",
                  "--pop3-imap", "true", "--privWeb", "true", "--privDav", "true", "--privEas", "true", "--smtp", "true", address], timeout=120)
         run(["/usr/sbin/grommunio-admin", "passwd", "--password", password, address], timeout=60)
     return {"full_email": address, "forward": bool(destination)}
@@ -850,7 +878,7 @@ def grommunio_system_mailbox_configure(payload):
     shown = subprocess.run(["/usr/sbin/grommunio-admin", "user", "show", mailbox], capture_output=True, text=True, timeout=30)
     created = shown.returncode != 0
     if created:
-        run(["/usr/sbin/grommunio-admin", "user", "create", "--changePassword", "false", "--homeserver", "2", "--lang", "en_US",
+        run(["/usr/sbin/grommunio-admin", "user", "create", "--changePassword", "false", "--homeserver", grommunio_homeserver(), "--lang", "en_US",
              "--pop3-imap", "true", "--privWeb", "true", "--privDav", "false", "--privEas", "false", "--smtp", "false", mailbox], timeout=120)
     else:
         run(["/usr/sbin/grommunio-admin", "user", "modify", "--pop3-imap", "true", "--privWeb", "true", "--smtp", "false", mailbox], timeout=60)
@@ -1488,7 +1516,7 @@ def panel_certificate(payload):
             "location = /masspanel-source { alias /usr/share/doc/masspanel/masspanel-source.html; default_type text/html; }\n"
             "location = /masspanel-corresponding-source.tar.gz { alias /usr/share/masspanel/source/masspanel-corresponding-source.tar.gz; default_type application/gzip; add_header Content-Disposition 'attachment; filename=masspanel-corresponding-source.tar.gz'; }\n"
             "location = /masspanel-open-source-license { alias /usr/share/doc/masspanel/LICENSE; default_type text/plain; }\n"
-            "location /api/ { proxy_pass http://127.0.0.1:8100; proxy_http_version 1.1; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto https; proxy_read_timeout 600s; }\n"
+            "location /api/ { proxy_pass http://127.0.0.1:8100; proxy_http_version 1.1; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto https; proxy_read_timeout 1900s; }\n"
             "location ^~ /assets/ { try_files $uri =404; expires 1y; add_header Cache-Control \"public, immutable\"; }\n"
             "location = /index.html { add_header Cache-Control \"no-store\"; }\n"
             "location / { try_files $uri $uri.html /index.html; add_header Cache-Control \"no-store\"; }\n}\n"
@@ -1586,15 +1614,23 @@ def regenerate_domain_certificate(payload):
     run(["/usr/bin/systemctl", "reload", "nginx"], timeout=30)
     return {"domain":domain, "certificate":str(cert), "regenerated":True}
 
+def account_locked(username):
+    try:
+        result = subprocess.run(["/usr/bin/getent", "shadow", username], capture_output=True, text=True, timeout=10)
+        fields = result.stdout.strip().split(":")
+        return result.returncode != 0 or len(fields) < 2 or not fields[1] or fields[1].startswith(("!", "*"))
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+
+
 def list_users():
     users = []
     for entry in pwd.getpwall():
         if entry.pw_uid < 1000 or entry.pw_uid >= 60000:
             continue
-        try:
-            locked = spwd.getspnam(entry.pw_name).sp_pwdp.startswith(("!", "*"))
-        except (KeyError, PermissionError):
-            locked = True
+        # getent retains NSS support without the spwd module removed in Python 3.13.
+        # Never return or log the shadow entry to the caller.
+        locked = account_locked(entry.pw_name)
         try:
             stamp = os.stat(entry.pw_dir).st_ctime
             created = dt.datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M")
@@ -1962,21 +1998,103 @@ add_action('init', function () {
     return {"domain": domain, "installed": True}
 
 
+def wordpress_snapshot(base, owner, domain, path):
+    import tarfile
+    root = WP_SNAPSHOT_ROOT / owner / domain
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    snapshot = secrets.token_hex(16)
+    work = root / snapshot
+    work.mkdir(mode=0o700)
+    try:
+        with (work / 'database.sql').open('xb') as out:
+            proc = subprocess.run(base + ['db', 'export', '-', '--single-transaction', '--routines', '--triggers'], stdout=out, stderr=subprocess.PIPE, timeout=300)
+            if proc.returncode: fail('WordPress database backup failed; update was not started.')
+        with (work / 'website.tar.gz').open('xb') as out:
+            proc = subprocess.run(['/usr/sbin/runuser', '-u', owner, '--', '/usr/bin/tar', '-czf', '-', '-C', str(path), '.'], stdout=out, stderr=subprocess.PIPE, timeout=300)
+            if proc.returncode: fail('WordPress file backup failed; update was not started.')
+        checksums = {}
+        for name in ('database.sql', 'website.tar.gz'):
+            digest = hashlib.sha256()
+            with (work / name).open('rb') as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b''): digest.update(chunk)
+            checksums[name] = digest.hexdigest()
+        manifest = {'id': snapshot, 'created_at': int(time.time()), 'domain': domain, 'owner': owner, 'sha256': checksums}
+        (work / 'manifest.json').write_text(json.dumps(manifest))
+        return manifest
+    except BaseException:
+        # Incomplete snapshots are kept for diagnosis, but never listed as restorable.
+        raise
+
+
+def wordpress_restore(base, owner, domain, path, snapshot):
+    if not isinstance(snapshot, str) or not re.fullmatch(r'[a-f0-9]{32}', snapshot): fail('Invalid WordPress snapshot.')
+    root = WP_SNAPSHOT_ROOT / owner / domain / snapshot
+    if not (root / 'manifest.json').is_file(): fail('Snapshot not found.')
+    manifest = json.loads((root / 'manifest.json').read_text())
+    for name in ('website.tar.gz', 'database.sql'):
+        digest = hashlib.sha256()
+        with (root / name).open('rb') as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''): digest.update(chunk)
+        if digest.hexdigest() != manifest['sha256'].get(name): fail('Snapshot verification failed.')
+    emergency = wordpress_snapshot(base, owner, domain, path)
+    # Both extraction and any WordPress PHP execute as the owning client, never root.
+    restore_code = '''import os,sys,tarfile,shutil,tempfile
+from pathlib import Path
+root=Path(sys.argv[1])
+with tempfile.TemporaryDirectory(prefix='.masspanel-restore-',dir=root.parent) as stage:
+    with tarfile.open(fileobj=sys.stdin.buffer,mode='r|gz') as archive:
+        archive.extractall(stage,filter='data')
+    if not (Path(stage)/'wp-config.php').is_file(): raise RuntimeError('Snapshot is missing wp-config.php')
+    for entry in root.iterdir():
+        if entry.is_dir() and not entry.is_symlink(): shutil.rmtree(entry)
+        else: entry.unlink()
+    for entry in Path(stage).iterdir(): shutil.move(str(entry),str(root/entry.name))
+'''
+    with (root / 'website.tar.gz').open('rb') as stream:
+        result = subprocess.run(['/usr/sbin/runuser', '-u', owner, '--', '/usr/bin/python3', '-c', restore_code, str(path)], stdin=stream, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+        if result.returncode: fail('File restoration failed. The pre-restore snapshot is retained: ' + emergency['id'])
+    with (root / 'database.sql').open('rb') as stream:
+        result = subprocess.run(base + ['db', 'import', '/dev/stdin'], stdin=stream, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+        if result.returncode: fail('Database restoration failed. The pre-restore snapshot is retained: ' + emergency['id'])
+    return emergency['id']
+
+
 def wordpress_action(payload):
+    import fcntl
     owner = validate_username(payload.get("owner")); domain = payload.get("domain", "")
-    if not isinstance(domain, str) or not DOMAIN.fullmatch(domain): fail("Invalid domain name.")
-    try: account = pwd.getpwnam(owner)
-    except KeyError: fail("Website owner does not exist.")
-    path = Path(account.pw_dir) / "domains" / domain / "public_html"
+    account, path = domain_paths(domain, owner, payload.get('webroot'))
     action = payload.get("action")
     base = ["/usr/sbin/runuser", "-u", owner, "--", "/usr/local/bin/wp", "--path=" + str(path)]
-    if action == "update":
-        run(base + ["core", "update"], timeout=180); run(base + ["plugin", "update", "--all"], timeout=180); run(base + ["theme", "update", "--all"], timeout=180)
-    elif action == "maintenance_on": run(base + ["maintenance-mode", "activate"], timeout=60)
-    elif action == "maintenance_off": run(base + ["maintenance-mode", "deactivate"], timeout=60)
-    else: fail("Unsupported WordPress action.")
-    version = run(base + ["core", "version"]).stdout.strip()
-    return {"domain": domain, "version": version, "action": action}
+    root = WP_SNAPSHOT_ROOT / owner / domain
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (root / 'lock').open('a') as lock:
+        try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError: fail('Another WordPress operation is running for this site.')
+        if action == 'snapshots':
+            snapshots = [json.loads(item.read_text()) for item in root.glob('*/manifest.json')]
+            return {'snapshots': sorted(snapshots, key=lambda x:x['created_at'], reverse=True)}
+        snapshot = None
+        if action in {'update', 'backup', 'restore'}:
+            if subprocess.run(base + ['maintenance-mode', 'is-active'], capture_output=True, timeout=30).returncode == 0:
+                fail('Leave maintenance mode before starting a managed backup or restore.')
+            run(base + ['maintenance-mode', 'activate'], timeout=60)
+            try:
+                if action == 'restore':
+                    snapshot = wordpress_restore(base, owner, domain, path, payload.get('snapshot'))
+                else:
+                    snapshot = wordpress_snapshot(base, owner, domain, path)['id']
+                if action == 'update':
+                    run(base + ['core', 'update'], timeout=180)
+                    run(base + ['plugin', 'update', '--all'], timeout=180)
+                    run(base + ['theme', 'update', '--all'], timeout=180)
+                    run(base + ['core', 'update-db'], timeout=180)
+            finally:
+                subprocess.run(base + ['maintenance-mode', 'deactivate'], capture_output=True, timeout=60)
+        elif action == 'maintenance_on': run(base + ['maintenance-mode', 'activate'], timeout=60)
+        elif action == 'maintenance_off': run(base + ['maintenance-mode', 'deactivate'], timeout=60)
+        else: fail('Unsupported WordPress action.')
+        version = run(base + ['core', 'version']).stdout.strip()
+        return {'domain': domain, 'version': version, 'action': action, 'snapshot': snapshot}
 
 
 def mail_quarantine_release(payload):
@@ -2034,7 +2152,13 @@ def main():
     if os.geteuid() != 0: fail("Privileged helper must run as root.")
     payload = read_helper_payload(sys.stdin.buffer)
     operation = payload.get("operation")
-    if operation == "list": result = {"users": list_users()}
+    if operation == "directadmin_import":
+        proc = subprocess.run(["/opt/masspanel/venv/bin/python", "/opt/masspanel/backend/directadmin_import.py"],
+                              input=json.dumps(payload), text=True, capture_output=True, timeout=25)
+        try: result = json.loads(proc.stdout)
+        except ValueError: fail("The DirectAdmin importer is unavailable; update the backend modules.")
+        if not result.get("ok"): fail(result.get("error", "Import request failed."))
+    elif operation == "list": result = {"users": list_users()}
     elif operation == "create": result = create_user(payload)
     elif operation == "remove_new": result = remove_new(payload)
     elif operation == "remove": result = remove_new(payload)
