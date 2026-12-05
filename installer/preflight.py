@@ -7,6 +7,7 @@ import socket
 from pathlib import Path
 
 from platforms import platform_for, read_os_release
+from resolver import only_systemd_stub
 
 CONFLICTS = {
     '/usr/local/directadmin': 'DirectAdmin', '/usr/local/cpanel': 'cPanel',
@@ -50,6 +51,7 @@ def inspect_host(root=Path('/'), architecture=None, require_installable=True):
     # A fixture root never probes the actual developer machine's sockets.
     if root == Path('/'):
         occupied = []
+        default_stub = only_systemd_stub()
         for port in PORTS:
             for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM) if port == 53 else (socket.SOCK_STREAM,):
                 for family, address in ((socket.AF_INET, '0.0.0.0'), (socket.AF_INET6, '::')):
@@ -59,7 +61,11 @@ def inspect_host(root=Path('/'), architecture=None, require_installable=True):
                             if family == socket.AF_INET6: sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
                             sock.bind((address, port))
                     except OSError as exc:
+                        if port == 53 and family == socket.AF_INET and default_stub and exc.errno == errno.EADDRINUSE:
+                            continue
                         if exc.errno not in (errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL):
                             occupied.append(str(port)+('/udp' if kind == socket.SOCK_DGRAM else '/tcp')+('/v6' if family == socket.AF_INET6 else '/v4'))
         add('ports', not occupied, 'Unavailable ports: '+', '.join(occupied) if occupied else 'Required TCP/UDP ports are available.')
+        if default_stub:
+            add('dns-stub', True, 'Ubuntu systemd-resolved private loopback stub detected; BIND can listen on the server interfaces while the resolver remains in place.')
     return {'ok': all(item['ok'] for item in checks), 'platform': profile, 'checks': checks}

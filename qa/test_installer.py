@@ -20,6 +20,7 @@ import engine
 import platforms
 import preflight
 import release
+import resolver
 
 spec=importlib.util.spec_from_file_location('wizard',ROOT/'installer/masspanel-installer.py')
 wizard=importlib.util.module_from_spec(spec);spec.loader.exec_module(wizard)
@@ -66,6 +67,37 @@ class PlatformTests(unittest.TestCase):
                 result=preflight.inspect_host(root,'x86_64')
             check=next(c for c in result['checks'] if c['name']=='clean-server')
             self.assertFalse(check['ok']);self.assertIn('DirectAdmin',check['message'])
+
+
+class ResolverTests(unittest.TestCase):
+    def fixture(self, root, address='3500007F', inode='123', table='udp'):
+        (root/'proc/net').mkdir(parents=True)
+        (root/'proc/514/fd').mkdir(parents=True)
+        (root/'proc/514/fd/1').symlink_to('socket:[123]')
+        for name in ('tcp','udp','tcp6','udp6'):
+            (root/'proc/net'/name).write_text('header\n')
+        (root/'proc/net'/table).write_text('header\n0: '+address+':0035 00000000:0000 0A 0:0 0:0 0 0 0 '+inode+'\n')
+
+    def test_default_stub_requires_the_resolved_process_socket(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder); self.fixture(root)
+            self.assertTrue(resolver.only_systemd_stub(root,514))
+            self.assertFalse(resolver.only_systemd_stub(root,999))
+
+    def test_another_dns_listener_is_never_accepted(self):
+        for address,inode,table in [('00000000','123','udp'),('3500007F','999','tcp'),
+                                     ('0100007F','123','tcp'),('0'*32,'123','udp6')]:
+            with self.subTest(address=address,inode=inode,table=table),tempfile.TemporaryDirectory() as folder:
+                root=Path(folder);self.fixture(root,address,inode,table)
+                self.assertFalse(resolver.only_systemd_stub(root,514))
+
+    def test_unknown_or_disappearing_socket_state_fails_closed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);self.fixture(root)
+            (root/'proc/net/tcp').write_text('header\nmalformed\n')
+            self.assertFalse(resolver.only_systemd_stub(root,514))
+        with patch.object(resolver.subprocess,'run',side_effect=OSError('no systemd')):
+            self.assertFalse(resolver.only_systemd_stub())
 
 
 class ConfigTests(unittest.TestCase):

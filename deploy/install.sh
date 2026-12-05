@@ -76,6 +76,10 @@ visudo -cf /etc/sudoers.d/masspanel
 
 python3 -m venv /opt/masspanel/venv
 /opt/masspanel/venv/bin/pip install --disable-pip-version-check --no-cache-dir -r /opt/masspanel/backend/requirements.txt
+# The journaled installer uses umask 077. Grant the service group access to
+# its runtime before init-admin; otherwise a clean install fails at runuser.
+chown -R root:masspanel /opt/masspanel/venv
+chmod -R u=rwX,g=rX,o= /opt/masspanel/venv
 install -m 0755 -o root -g root "${STAGE_DIR}/deploy/write-runtime-lock.py" /usr/local/libexec/masspanel-write-runtime-lock
 /usr/local/libexec/masspanel-write-runtime-lock
 
