@@ -87,7 +87,7 @@ Use the same hostnames and public IPv4 address that you prepared in DNS.
 1. Enter the server public IPv4, panel hostname and distinct mail hostname. Use hostnames only in those fields, without https:// or a path.
 2. Choose the administrator username and a unique password of at least 16 characters. Confirm it and store it in your password manager.
 3. Enter a working certificate contact email and your company/panel name. Check the DNS confirmation only after the records point correctly.
-4. Choose Install everything once. The engine checks the host, saves configuration, installs services, sets identity and requests certificates before final health checks.
+4. Choose Install everything once. Setup saves configuration, installs hosting and mail, configures firewall, antivirus and tools, saves your public IP, applies identity and requests certificates before health checks.
 5. Wait for completion. Closing the browser does not remove the journal. Do not submit a second installation or remove state files to force a retry.
 
 > The native mail bootstrap initially uses a short-lived self-signed certificate. Successful public setup still requires trusted certificates for the panel and mail host.

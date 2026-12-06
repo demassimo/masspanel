@@ -60,6 +60,22 @@ password travels inside the encrypted SSH connection. If an unused wizard token
 expires, `sudo ./setup.sh --renew-token` verifies the saved release and restarts
 the wizard with a new token. Renewal is refused once installation has started.
 
+Choose **Install everything** once. From these details the installer automatically:
+
+- Saves a verified pre-install configuration backup and installs the panel, Nginx,
+  PHP, MariaDB, authoritative DNS, Grommunio and mail services.
+- Installs the file/database tools, Rspamd and ClamAV with signature updates.
+- Configures UFW for hosting/mail/DNS and all SSH ports reported by `sshd -T`,
+  installs Fail2ban and persists MassPanel address block lists across reboots.
+- Saves your public IPv4 for DNS defaults, applies your branding and administrator
+  credentials, requests panel/mail certificates and checks the running services.
+
+No separate service-configuration commands are required after a successful run.
+You still create customer accounts, domains, mailboxes and backup destinations in
+MassPanel. Registrar DNS/delegation, provider PTR records and provider firewalls
+remain external prerequisites; the installer cannot change those without access
+to those accounts. It does not import another panel's customers automatically.
+
 The browser and CLI use the same validation, process lock, backup, journal and
 installation engine. Closing the browser does not erase the installation journal.
 On service restart, the wizard reports the persisted result and will not start a

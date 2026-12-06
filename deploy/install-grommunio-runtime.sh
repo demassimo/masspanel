@@ -25,5 +25,5 @@ Signed-By: /usr/share/keyrings/download.grommunio.com.gpg
 EOF
 chmod 0644 /etc/apt/sources.list.d/grommunio.sources
 apt-get update
-apt-get install -y --no-install-recommends gromox grommunio-common grommunio-web grommunio-admin-api grommunio-sync grommunio-dav postfix postfix-mysql sasl2-bin libsasl2-modules mariadb-server redis-server rspamd clamav-daemon certbot libnginx-mod-http-brotli-filter libnginx-mod-http-brotli-static
+apt-get install -y --no-install-recommends gromox grommunio-common grommunio-web grommunio-admin-api grommunio-sync grommunio-dav postfix postfix-mysql sasl2-bin libsasl2-modules mariadb-server redis-server rspamd clamav-daemon clamav-freshclam clamdscan certbot libnginx-mod-http-brotli-filter libnginx-mod-http-brotli-static
 python3 "$stage/deploy/bootstrap-grommunio.py"

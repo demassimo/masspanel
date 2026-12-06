@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Final installer stages. Called by the journaled installation engine."""
+import ipaddress
 import json
 import os
 import sqlite3
@@ -15,6 +16,13 @@ def run(command, **kwargs):
 
 
 def identity():
+    address = str(ipaddress.IPv4Address(os.environ['MASSPANEL_PUBLIC_IP']))
+    network = Path('/etc/masspanel/network.json')
+    network.write_text(json.dumps({'public_ip': address})+'\n')
+    network.chmod(0o644)
+    environment = Path('/etc/masspanel/masspanel.env')
+    lines = [line for line in environment.read_text().splitlines() if not line.startswith('MASSPANEL_PUBLIC_IP=')]
+    environment.write_text('\n'.join(lines)+ '\nMASSPANEL_PUBLIC_IP='+address+'\n')
     values = {'public_url':'https://'+os.environ['MASSPANEL_PANEL_HOST'],
               'mail_hostname':os.environ['MASSPANEL_MAIL_HOST'],
               'panel_name':os.environ['MASSPANEL_PANEL_NAME'],
@@ -40,8 +48,13 @@ def health():
     for service in ('masspanel','nginx','mariadb','named','postfix','saslauthd',
                     'grommunio-admin-api','gromox-http','gromox-imap','gromox-pop3',
                     'gromox-zcore','gromox-midb','gromox-istore','gromox-event',
-                    'gromox-delivery','gromox-delivery-queue','php8.3-fpm','rspamd'):
+                    'gromox-delivery','gromox-delivery-queue','php8.3-fpm','rspamd',
+                    'redis-server','masspanel-filebrowser','clamav-daemon','clamav-freshclam',
+                    'fail2ban','masspanel-firewall','cron','masspanel-operations.timer',
+                    'masspanel-updater.timer','certbot.timer'):
         run(['systemctl','is-active','--quiet',service])
+    run(['fail2ban-client','ping'])
+    run(['clamdscan','--fdpass','--no-summary','/etc/hostname'])
     run(['grommunio-admin','domain','query'], stdout=subprocess.DEVNULL)
     check_mail(os.environ['MASSPANEL_MAIL_HOST'])
     # Public HTTPS verifies certificate trust and hostname; no insecure TLS bypass.

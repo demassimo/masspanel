@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+test "${EUID}" -eq 0
+stage=${MASSPANEL_STAGE_DIR:-/tmp/masspanel-stage}
 
 install -d -m 0750 -o root -g masspanel /etc/masspanel
 install -d -m 0700 -o masspanel -g masspanel /var/lib/masspanel/mail-quarantine
@@ -13,9 +15,20 @@ chmod 0640 "$secret_file"
 secret=$(tr -d '\r\n' < "$secret_file")
 
 install -d -m 0755 /etc/rspamd/local.d
-if test -f /tmp/rspamd-antivirus.conf; then
-  install -o root -g _rspamd -m 0640 /tmp/rspamd-antivirus.conf /etc/rspamd/local.d/antivirus.conf
+install -o root -g _rspamd -m 0640 "$stage/deploy/rspamd-antivirus.conf" /etc/rspamd/local.d/antivirus.conf
+# The distribution daemon listens on this Unix socket, not TCP 3310.
+usermod -a -G clamav _rspamd
+systemctl stop clamav-freshclam
+if ! test -s /var/lib/clamav/main.cvd && ! test -s /var/lib/clamav/main.cld; then
+  freshclam --stdout
 fi
+systemctl enable --now clamav-freshclam clamav-daemon.socket
+systemctl restart clamav-daemon
+for attempt in {1..60}; do
+  if clamdscan --fdpass --no-summary /etc/hostname >/dev/null 2>&1; then break; fi
+  sleep 2
+done
+clamdscan --fdpass --no-summary /etc/hostname
 cat > /etc/rspamd/local.d/metadata_exporter.conf <<EOF
 rules {
   MASSPANEL_TRACKING {
@@ -63,7 +76,7 @@ fi
 
 rspamadm configtest
 postfix check
-systemctl reload rspamd
+systemctl restart rspamd
 systemctl reload postfix
 if systemctl list-unit-files clamav-daemon.service >/dev/null 2>&1; then
   systemctl enable --now clamav-daemon.socket clamav-daemon.service
