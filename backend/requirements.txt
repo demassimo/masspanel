@@ -15,3 +15,4 @@ packaging==26.4
 psutil==7.0.0
 pycparser==3.12
 Werkzeug==3.1.9
+maxminddb==3.3.0
