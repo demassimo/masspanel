@@ -166,6 +166,20 @@ def _grant_tree(fd, pending):
             finally: os.close(leaf)
 
 
+@contextlib.contextmanager
+def hosting_home(account):
+    # /home commonly permits traversal but not listing (0711). O_PATH pins that
+    # ancestor without requiring read permission or exposing other client names.
+    root = os.open('/home', os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        with directory(root, account.pw_name) as home:
+            if os.fstat(home).st_uid != account.pw_uid:
+                raise RuntimeError('Hosting home ownership is invalid.')
+            yield home
+    finally:
+        os.close(root)
+
+
 def main():
     if os.getuid() == 0 or os.geteuid() == 0:
         raise RuntimeError('Hosting file operations must run as the client, never root.')
@@ -176,13 +190,8 @@ def main():
     raw = sys.stdin.buffer.read(MAX_INPUT+1)
     if len(raw) > MAX_INPUT: raise ValueError('Hosting request too large.')
     request = json.loads(raw)
-    root = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        with directory(root, account.pw_dir.lstrip('/')) as home:
-            if os.fstat(home).st_uid != account.pw_uid:
-                raise RuntimeError('Hosting home ownership is invalid.')
-            perform(home, request)
-    finally: os.close(root)
+    with hosting_home(account) as home:
+        perform(home, request)
     print(json.dumps({'ok': True}))
 
 
