@@ -19,3 +19,17 @@
 .atlas-page-heading .atlas-toolbar{margin:0;flex-shrink:0}.atlas-map-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;font-size:10px;color:#607386}.atlas-map-tools>div{display:flex;gap:8px;align-items:center}.atlas-map-tools button{min-height:28px;padding:3px 10px}.atlas-map-viewport{max-height:330px;overflow:auto;overscroll-behavior:contain}.atlas-map{max-width:none}.atlas-map-viewport .atlas-map{min-height:0}.connection-viewport{overflow:auto;overscroll-behavior:contain}.connection-map{min-width:510px}
 @media(max-width:700px){.atlas-page-heading .atlas-toolbar{margin-top:16px}.atlas-map-tools{align-items:flex-start;gap:8px}.atlas-map-tools>span{max-width:115px}.atlas-map-viewport{max-height:280px}.connection-map{min-width:520px}.connection-viewport:after{content:'Scroll to explore connections →';display:block;font-size:10px;color:#607386;margin:6px 0}.atlas-page-heading .atlas-toolbar label{font-size:11px}}
 .analytics-page .atlas-filters select{width:100%;min-width:0;max-width:100%}
+
+.website-filters { margin: 18px 0; align-items: end; }
+.website-filters label { display:grid; gap:6px; min-width:180px; }
+.website-filters select { padding:10px; max-width:100%; border:1px solid #b7c3cf; border-radius:6px; background:#fff; }
+.website-metrics { margin:20px 0; }
+.website-metrics > div { padding:16px; border:1px solid #dce3e9; border-radius:10px; }
+.website-metrics h3 { font-size:13px; color:#526071; margin:0 0 8px; }
+.website-map-layout { display:grid; grid-template-columns:minmax(0,3fr) minmax(170px,1fr); gap:20px; align-items:center; }
+.website-map-layout aside { background:#f2f7fa; border-radius:12px; padding:20px; }
+.website-timeline { display:flex; align-items:end; gap:0; height:110px; border-bottom:1px solid #dce3e9; margin:20px 0; }
+.website-timeline > div { flex:1; min-width:0; background:#168b80; border-radius:3px 3px 0 0; }
+.website-rankings { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; margin:24px 0; }
+.website-rankings td { overflow-wrap:anywhere; }
+@media(max-width:700px) { .website-map-layout,.website-rankings { grid-template-columns:minmax(0,1fr); } .website-filters label { min-width:0; width:100%; } }

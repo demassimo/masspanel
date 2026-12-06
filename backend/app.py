@@ -3,6 +3,7 @@ import sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from account_security import Security
 from operations import Operations
+from website_analytics import WebsiteAnalytics
 from maintenance import Maintenance
 from analytics import Analytics
 from automation import Automation
@@ -613,6 +614,7 @@ def init_db():
         analytics.initialize(c)
         automation.initialize(c)
         maintenance.initialize(c)
+        website_analytics.initialize(c)
 
 
 def audit(action, target=None, outcome="success", actor=None):
@@ -1683,6 +1685,8 @@ def update_settings():
                     "ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at",
                     (key, value, now()),
                 )
+            if previous_public_url != cleaned["public_url"]:
+                c.execute("UPDATE maintenance_jobs SET next_run=0 WHERE name='website_access' AND enabled=1")
             mail_hostname_changed = previous_mail != cleaned["mail_hostname"]
             previous_nameservers = dns_service_nameservers({"public_url": previous_public_url})
             next_nameservers = dns_service_nameservers(cleaned)
@@ -2263,6 +2267,9 @@ def create_domain():
     result = None
     mail_created = False
     try:
+        public_url = product_settings().get("public_url", "")
+        if public_url:
+            helper({"operation":"website_access_sync", "url":public_url, "domains":[]})
         result = helper({"operation": "domain_create", "domain": domain, "owner": owner})
         mail_created = bool(helper({"operation": "grommunio_domain_create", "domain": domain}).get("created"))
         with db() as c:
@@ -2276,6 +2283,7 @@ def create_domain():
                 (domain, domain, owner, int(mail_created), now(), session["username"]),
             )
             _sync_dns(c, domain)
+            c.execute("UPDATE maintenance_jobs SET next_run=0 WHERE name IN ('website_defaults','website_access') AND enabled=1")
         cloudflare = _auto_cloudflare_sync(domain)
         audit("domain.create", domain)
         return jsonify(ok=True, cloudflare=cloudflare), 201
@@ -2424,6 +2432,8 @@ def create_website_redirect(domain):
     domain = domain.lower().strip().strip(".")
     payload = request.get_json(silent=True) or {}
     source = str(payload.get("source_path", "")).strip()
+    if source == "/masspanel" or source.startswith("/masspanel/"):
+        return jsonify(error="The /masspanel path is reserved for panel access."), 400
     target = str(payload.get("target_url", "")).strip()
     try: status_code = int(payload.get("status_code", 301))
     except (TypeError, ValueError): return jsonify(error="Choose a valid redirect type."), 400
@@ -5028,6 +5038,8 @@ operations = Operations(_PanelContext())
 operations.register()
 analytics = Analytics(_PanelContext())
 analytics.register()
+website_analytics = WebsiteAnalytics(_PanelContext())
+website_analytics.register()
 maintenance = Maintenance(_PanelContext())
 maintenance.register()
 security = Security(_PanelContext())

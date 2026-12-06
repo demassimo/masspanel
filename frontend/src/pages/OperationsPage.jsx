@@ -12,10 +12,15 @@ export default function OperationsPage({ session }) {
   const [diagnostics, setDiagnostics] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [clients, setClients] = useState([]);
+  const [siteName, setSiteName] = useState('');
+  const [owner, setOwner] = useState('');
+  const [created, setCreated] = useState('');
   useEffect(() => {
     api('/onboarding').then(setData).catch(e => setError(e.message));
     if (session.features?.mail !== false) api('/mail/domains').then(r => { setDomains(r.domains); setDomain(r.domains[0]?.domain || ''); }).catch(e => setError(e.message));
     if (session.role === 'admin') {
+      api('/users').then(r => { const items=r.users.filter(u => u.panel_role === 'client' && u.panel_active).map(u => ({username:u.panel_username,system_username:u.username})); setClients(items);setOwner(items[0]?.system_username || ''); }).catch(e => setError(e.message));
       api('/operations/alerts').then(setAlerts).catch(e => setError(e.message));
       api('/maintenance').then(setMaintenance).catch(e => setError(e.message));
     }
@@ -32,8 +37,25 @@ export default function OperationsPage({ session }) {
     try { setter(await api(path, { method: 'POST', csrf: session.csrf, body: JSON.stringify(body) })); }
     catch (e) { setError(e.message); } finally { setBusy(false); }
   }
+  async function createSite(event) {
+    event.preventDefault();setBusy(true);setError('');setCreated('');
+    try {
+      await api('/domains', {method:'POST',csrf:session.csrf,body:JSON.stringify({domain:siteName,owner})});
+      setCreated(siteName);setSiteName('');
+      const [next,mail]=await Promise.all([api('/onboarding'),api('/mail/domains')]);
+      setData(next);setDomains(mail.domains);setDomain(mail.domains[0]?.domain || '');
+    } catch(e) {setError(e.message);} finally {setBusy(false);}
+  }
   return <section className="operations-page"><header><h1>Getting started</h1><p>Set up your first site, check your email configuration and keep track of what needs attention.</p></header>
     {error ? <p role="alert" className="form-error">{error}</p> : null}
+    {session.role === 'admin' ? <article className="ops-card"><h2>Launch a website</h2><p>One place to start: choose a client, add their domain, then finish public DNS and HTTPS.</p>
+      <div className="ops-row"><div><strong>1. Keep each client separate</strong><p>{clients.length ? `${clients.length} active client accounts available.` : 'Create the first client account before adding a website.'}</p></div><button onClick={() => navigate('users')}>Manage clients</button></div>
+      <h3>2. Add the website</h3><form onSubmit={createSite}><label>Client account<select aria-label="Website client account" value={owner} onChange={e=>setOwner(e.target.value)}>{clients.map(client=><option key={client.username} value={client.system_username}>{client.username}</option>)}</select></label><label>Website domain<input value={siteName} onChange={e=>setSiteName(e.target.value.trim())} placeholder="example.com" autoComplete="off" required /></label><button className="primary" disabled={busy || !owner || !siteName}>{busy?'Creating website…':'Create website'}</button></form>
+      <p>MassPanel creates the website, local DNS zone and mail domain. Traffic collection starts automatically; default backup scheduling is queued. Public DNS at your registrar still needs to point here.</p>
+      {created ? <p role="status">{created} was created. Complete DNS and HTTPS below before sharing it.</p> : null}
+      <h3>3. Finish and open</h3><div className="ops-actions"><button onClick={()=>navigate('dns')}>Check DNS</button><button onClick={()=>navigate('ssl')}>Set up HTTPS</button><button onClick={()=>navigate('email')}>Create mailboxes</button><button onClick={()=>navigate('analytics')}>View website analytics</button></div>
+      <p>Open any hosted website at <strong>/masspanel</strong> to reach the secure panel. {data?.panel_url ? <a href={data.panel_url}>Open your panel address</a> : <button onClick={()=>navigate('settings')}>Set the public panel URL</button>}</p>
+    </article> : null}
     {session.role === 'admin' ? <article className="ops-card"><h2>Automatic maintenance</h2>
       <p>MassPanel handles routine work in the background. Due jobs start within five minutes. Pausing website backup setup leaves existing schedules running; change those in Backups.</p>
       {!maintenance ? <p>Loading maintenance status…</p> : maintenance.jobs.map(job => <div className="ops-row" key={job.name}>

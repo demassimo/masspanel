@@ -78,6 +78,8 @@ class Operations:
             failed = c.execute("SELECT COUNT(*) FROM backup_schedules WHERE enabled=1 AND last_status='failed'").fetchone()[0]
             if failed:
                 active['backup-failure'] = ('critical', f'{failed} backup schedule(s) failed')
+            unhealthy = c.execute("SELECT COUNT(*) FROM website_log_state WHERE status='unavailable' OR checked_at<?", (stamp-900,)).fetchone()[0]
+            if unhealthy: active['website-analytics'] = ('warning', f'{unhealthy} website analytics source(s) need attention.')
             for row in c.execute("SELECT name,status,next_run,detail FROM maintenance_jobs WHERE enabled=1"):
                 if row['status'] == 'failed' or (row['next_run'] and row['next_run'] < stamp - 1800) or (row['status'] == 'running' and row['next_run'] < stamp):
                     active['maintenance:' + row['name']] = ('warning', 'Automatic ' + row['name'].replace('_', ' ') + ' needs attention. Review Automatic maintenance.')
@@ -112,7 +114,7 @@ class Operations:
                     if features.get('backups'):
                         checks.append(dict(label='First website backup completed', done=bool(c.execute('SELECT 1 FROM backups WHERE domain=?', (domain,)).fetchone()), page='backups'))
                     items.append(dict(domain=domain, steps=checks))
-            return jsonify(domains=items, mfa_enabled=p.security.enabled(session['username']), note='Configuration checklist. Run diagnostics and a restore test before putting clients into production.')
+            return jsonify(panel_url=p.product_settings().get('public_url', ''), domains=items, mfa_enabled=p.security.enabled(session['username']), note='Configuration checklist. Run diagnostics and a restore test before putting clients into production.')
 
         @p.app.post('/api/mail/diagnostics')
         @p.require_auth

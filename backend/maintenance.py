@@ -23,6 +23,7 @@ JOBS = {
     'geoip': ('Country map database', 86400),
     'panel_backup': ('Daily panel recovery backup', 86400),
     'website_defaults': ('Nightly website backup setup', 3600),
+    'website_access': ('Website panel shortcuts', 3600),
     'certificates': ('Certificate expiry checks', 86400),
 }
 
@@ -208,6 +209,13 @@ class Maintenance:
                 c.execute('INSERT INTO maintenance_coverage VALUES(?)', (domain,))
             p._sync_backup_schedules(c)
         return f'{created} nightly website file schedules added; {skipped} excluded by package settings. Existing, paused and previously removed schedules respected.'
+
+    def website_access(self):
+        url=self.p.product_settings().get('public_url','')
+        if not url: raise MaintenanceFailure('Set the secure public panel URL in Settings to enable /masspanel on every website.')
+        with self.p.db() as c: domains=[r[0] for r in c.execute('SELECT domain FROM domains')]
+        self.p.helper({'operation':'website_access_sync','url':url,'domains':domains})
+        return f'/masspanel redirects to the secure panel on {len(domains)} websites.'
 
     def certificates(self):
         result = self.p.helper({'operation': 'maintenance_certificates'})
