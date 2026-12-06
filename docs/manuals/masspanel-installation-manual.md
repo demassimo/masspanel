@@ -61,9 +61,9 @@ sudo ./setup.sh check
 
 Run setup on the new server, then view its private wizard from your own computer through SSH.
 
-![Actual installer form preview with documentation-only values. No installation was submitted from this screenshot.](screens/installer.jpg)
+![Server details: the first page of the private setup wizard, with documentation-only values.](screens/installer.jpg)
 
-*Actual installer form preview with documentation-only values. No installation was submitted from this screenshot.*
+*Server details: the first page of the private setup wizard, with documentation-only values.*
 
 1. On the server, run sudo ./setup.sh from the extracted, verified release. Keep the terminal open and read the printed tunnel instructions.
 2. On your computer, run the SSH forwarding command below, replacing user@server. If local port 8080 is busy, free it before following this guide.
@@ -76,19 +76,19 @@ ssh -L 8080:127.0.0.1:8080 user@server
 
 > This is a form reference, not a screenshot of a successful public installation. Never open or forward this wizard on the production server you are migrating away from.
 
-## Complete the setup form
+## Review your details and install
 
 Use the same hostnames and public IPv4 address that you prepared in DNS.
 
-![Installer fields; the password fields are intentionally empty in this reference.](screens/installer.jpg)
+![Final review page. Passwords stay hidden; Install everything appears only here.](screens/installer-review.jpg)
 
-*Installer fields; the password fields are intentionally empty in this reference.*
+*Final review page. Passwords stay hidden; Install everything appears only here.*
 
-1. Enter the server public IPv4, panel hostname and distinct mail hostname. Use hostnames only in those fields, without https:// or a path.
-2. Choose the administrator username and a unique password of at least 16 characters. Confirm it and store it in your password manager.
-3. Enter a working certificate contact email and your company/panel name. Check the DNS confirmation only after the records point correctly.
-4. Choose Install everything once. Setup saves configuration, installs hosting and mail, configures firewall, antivirus and tools, saves your public IP, applies identity and requests certificates before health checks.
-5. Wait for completion. Closing the browser does not remove the journal. Do not submit a second installation or remove state files to force a retry.
+1. On Server details, enter the public IPv4, panel hostname, distinct mail hostname and company/panel name. Use hostnames without https:// or a path. Choose Next.
+2. On Administrator, enter the username, certificate contact email and a unique password of at least 16 characters. Confirm and store the password, then choose Next.
+3. Review all details. Back lets you make corrections without losing your entries. Confirm DNS only after both hostnames point to your server.
+4. Choose Install everything once on the review page. The indicator moves to Install while setup configures hosting, mail, security, tools, identity and certificates.
+5. Wait for Complete and choose Open MassPanel. On failure, keep the journal and protected log; do not submit another install or remove state files to force a retry.
 
 > The native mail bootstrap initially uses a short-lived self-signed certificate. Successful public setup still requires trusted certificates for the panel and mail host.
 
