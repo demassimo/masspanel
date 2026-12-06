@@ -11,7 +11,7 @@ if [[ ! -f "$PAM_MODULE" ]]; then
   echo "Gromox PAM authentication module is unavailable" >&2
   exit 1
 fi
-for command in postconf postfix systemctl; do
+for command in postconf postfix systemctl saslauthd; do
   command -v "$command" >/dev/null || { echo "Missing required command: $command" >&2; exit 1; }
 done
 
@@ -90,17 +90,26 @@ usermod -a -G sasl postfix
 
 postconf -e 'smtpd_sasl_type = cyrus'
 postconf -e 'smtpd_sasl_path = smtpd'
-postconf -e 'smtpd_sasl_auth_enable = yes'
+postconf -e 'smtpd_sasl_auth_enable = no'
 postconf -e 'smtpd_sasl_security_options = noanonymous'
 postconf -e 'broken_sasl_auth_clients = yes'
+postconf -e 'smtpd_tls_auth_only = yes'
+
+# Debian's default master.cf comments these services out. Explicit non-chroot
+# submission daemons can access the SASL mux; do not merely set overrides on
+# services which do not exist.
+postconf -M 'submission/inet=submission inet n - n - - smtpd'
+postconf -M 'smtps/inet=smtps inet n - n - - smtpd'
 
 # Public port 25 receives server-to-server mail and must not advertise AUTH.
 # Submission ports remain TLS-protected and explicitly enable authentication.
 postconf -P 'smtp/inet/smtpd_sasl_auth_enable=no'
 postconf -P 'submission/inet/smtpd_sasl_auth_enable=yes'
 postconf -P 'submission/inet/smtpd_tls_security_level=encrypt'
+postconf -P 'submission/inet/smtpd_relay_restrictions=permit_sasl_authenticated,reject'
 postconf -P 'smtps/inet/smtpd_sasl_auth_enable=yes'
 postconf -P 'smtps/inet/smtpd_tls_wrappermode=yes'
+postconf -P 'smtps/inet/smtpd_relay_restrictions=permit_sasl_authenticated,reject'
 
 systemctl enable saslauthd >/dev/null
 systemctl restart saslauthd

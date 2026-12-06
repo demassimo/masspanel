@@ -11,6 +11,15 @@ spec = importlib.util.spec_from_file_location('updater_test', Path(__file__).res
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
 
 class RollbackTimerTests(unittest.TestCase):
+    def test_health_rejects_stopped_nginx_even_when_panel_is_active(self):
+        def run(args, **kwargs):
+            if args[-3:] == ['is-active','--quiet','nginx']:
+                raise subprocess.CalledProcessError(3,args)
+        with patch.object(u,'run',side_effect=run) as commands:
+            with self.assertRaises(subprocess.CalledProcessError):
+                u.healthcheck()
+        self.assertFalse(any('curl' in call.args[0][0] for call in commands.call_args_list))
+
     def exercise(self, active, included):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory); snapshot=root/'snapshot.tar.gz'

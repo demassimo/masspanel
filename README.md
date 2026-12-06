@@ -63,6 +63,11 @@ clean-VM validation. See [platform status](docs/PLATFORMS.md) and
 [release readiness](docs/RELEASE_READINESS.md). OS profiles are not a claim of
 production support.
 
+## Illustrated manuals
+
+[Installation and first setup, plus hosting and Grommunio operations](docs/manuals/README.md):
+40 pages with real disposable-lab screenshots, editable text, and explicit beta limitations.
+
 ## Public demo
 
 Try the read-only demonstration at [demo.masscomputing.co.za](https://demo.masscomputing.co.za/).

@@ -21,6 +21,7 @@ import platforms
 import preflight
 import release
 import resolver
+import finalize
 
 spec=importlib.util.spec_from_file_location('wizard',ROOT/'installer/masspanel-installer.py')
 wizard=importlib.util.module_from_spec(spec);spec.loader.exec_module(wizard)
@@ -28,6 +29,22 @@ wizard=importlib.util.module_from_spec(spec);spec.loader.exec_module(wizard)
 VALID={'panel_host':'panel.example.com','mail_host':'mail.example.com','admin_user':'admin',
        'admin_password':'Example-password-123!', 'cert_email':'owner@example.com',
        'panel_name':'Example Hosting','public_ip':'8.8.8.8'}
+
+
+class FinalHealthTests(unittest.TestCase):
+    def test_one_failed_mail_service_blocks_completion_even_when_panel_is_active(self):
+        import subprocess
+        def run(args, **kwargs):
+            if args == ['systemctl','is-active','--quiet','gromox-istore']:
+                raise subprocess.CalledProcessError(3,args)
+        with patch.object(finalize,'run',side_effect=run) as commands, \
+             patch.object(finalize,'check_mail') as mail:
+            with self.assertRaises(subprocess.CalledProcessError):
+                finalize.health()
+        mail.assert_not_called()
+        active_checks=[call.args[0] for call in commands.call_args_list if 'is-active' in call.args[0]]
+        self.assertTrue(active_checks)
+        self.assertTrue(all(len(args)==4 for args in active_checks))
 
 
 class PlatformTests(unittest.TestCase):

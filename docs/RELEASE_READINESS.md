@@ -15,12 +15,18 @@ platform. Existing production servers are excluded from development testing.
 - Six-image CI coverage for installer behavior and repository inventory.
 
 This is a foundation change, not completion of the cross-platform release.
-Keep it in draft until the new Ubuntu 24.04 setup flow passes a full clean-VM
-installation. Keep other OS candidates blocked until their runtime ports pass.
+Keep public promotion gated until the new Ubuntu 24.04 setup flow passes public-domain
+end-to-end acceptance. Keep other OS candidates blocked until their runtime ports pass.
 
 [Ubuntu VM validation](VM_ACCEPTANCE.md) records real component tests and fixes
 for resolver detection, service runtime permissions and rollback timers. The
-clean Grommunio installation failed; full-stack acceptance remains blocked.
+initial clean Grommunio installation failed. The [native mail repair](NATIVE_MAIL_VALIDATION.md)
+now passes clean Ubuntu component installation, real panel provisioning, internal
+mail delivery and TLS/rollback checks. Public ACME, external delivery and full
+mail/SQL recovery remain required before general release.
+
+[Illustrated installation and operating manuals](manuals/README.md) now include
+real lab screenshots and clearly label unvalidated deployment steps.
 
 ## Full runtime portability
 

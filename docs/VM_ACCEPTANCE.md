@@ -1,3 +1,6 @@
+> Historical report. See the [6 December native mail repair](NATIVE_MAIL_VALIDATION.md)
+> for subsequent passing native mail/provisioning checks and remaining gates.
+
 # Ubuntu VM validation — 5 December 2026
 
 **Partial component validation, not a full installation pass.** Grommunio
