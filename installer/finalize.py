@@ -38,6 +38,7 @@ def identity():
 
 
 def certificates():
+    run(['/usr/local/libexec/masspanel-helper'], input=json.dumps({'operation':'website_access_sync','url':'https://'+os.environ['MASSPANEL_PANEL_HOST'],'domains':[]}), text=True)
     for operation,key in (('panel_certificate','MASSPANEL_PANEL_HOST'),('mail_certificate','MASSPANEL_MAIL_HOST')):
         payload = {'operation':operation,'hostname':os.environ[key],'email':os.environ['MASSPANEL_CERT_EMAIL']}
         run(['/usr/local/libexec/masspanel-helper'],input=json.dumps(payload),text=True)

@@ -409,6 +409,98 @@ def grant_panel_access(account, webroot):
     tenant_file_operation(account, "grant_access", path=tenant_relative(account, webroot))
 
 
+WEBSITE_LOG_DIR = Path("/var/log/nginx")
+WEBSITE_CONFIG_DIR = Path("/etc/nginx/sites-available")
+PANEL_ACCESS_SNIPPET = Path("/etc/nginx/snippets/masspanel-access.conf")
+
+def panel_access_url(value):
+    from urllib.parse import urlsplit
+    value = str(value).rstrip('/')
+    try:
+        parsed = urlsplit(value)
+        valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+    except ValueError:
+        fail('Configure a valid secure public panel URL in Settings.')
+    if (parsed.scheme != 'https' or not DOMAIN.fullmatch(parsed.hostname or '') or not valid_port
+            or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment
+            or re.search(r'[\s${};"\\]', value)):
+        fail('Configure a hostname-only HTTPS public panel URL in Settings.')
+    return value + '/'
+
+
+def with_panel_access(content, domain):
+    # Apply only to MassPanel-generated domain vhosts. Keep PHP, TLS and imports intact.
+    include = 'include /etc/nginx/snippets/masspanel-access.conf;'
+    content = content.replace(include, '')
+    log = f'access_log /var/log/nginx/masspanel-domain-{domain}.access.log;'
+    content = content.replace(log, '')
+    return re.sub(r'(\bserver_name\s+[^;]+;)\s*', lambda m: m[1]+'\n '+include+'\n '+log+'\n', content)
+
+
+def website_access_sync(payload):
+    url = panel_access_url(payload.get('url', ''))
+    domains = payload.get('domains', [])
+    if not isinstance(domains, list) or len(domains) > 1000 or any(not isinstance(d,str) or not DOMAIN.fullmatch(d) for d in domains):
+        fail('Invalid website set.')
+    snippet = PANEL_ACCESS_SNIPPET
+    snippet.parent.mkdir(parents=True, exist_ok=True)
+    changes = {snippet: f'# Managed by MassPanel. Reserve this namespace on every hosted website.\nlocation = /masspanel {{ return 302 {url}; }}\nlocation ^~ /masspanel/ {{ return 302 {url}; }}\n'}
+    for domain in domains:
+        config = WEBSITE_CONFIG_DIR / ('masspanel-domain-'+domain+'.conf')
+        if config.is_symlink(): fail('Website configuration cannot be a symlink.')
+        if config.is_file(): changes[config] = with_panel_access(config.read_text(),domain)
+    previous = {path:path.read_text() if path.exists() else None for path in changes}
+    changes = {path:value for path,value in changes.items() if value != previous[path]}
+    try:
+        for path,value in changes.items(): atomic_write_text(path,value,0o644)
+        if changes:
+            run(['/usr/sbin/nginx','-t'])
+            run(['/usr/bin/systemctl','reload','nginx'])
+    except BaseException:
+        for path in changes:
+            if previous[path] is None: path.unlink(missing_ok=True)
+            else: atomic_write_text(path,previous[path],0o644)
+        raise
+    return {'websites':len(domains),'changed':len(changes),'panel_url':url}
+
+
+def website_analytics_read(payload):
+    domain = payload.get('domain','')
+    cursor = payload.get('cursor') or {}
+    if not isinstance(domain,str) or not DOMAIN.fullmatch(domain) or not isinstance(cursor,dict): fail('Invalid analytics source.')
+    inode,offset=cursor.get('inode',0),cursor.get('offset',0)
+    if type(inode) is not int or type(offset) is not int or min(inode,offset)<0 or offset>2**63: fail('Invalid log cursor.')
+    path=WEBSITE_LOG_DIR/('masspanel-domain-'+domain+'.access.log')
+    def open_log(target):
+        try: fd=os.open(target,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        except FileNotFoundError:return None
+        if not stat.S_ISREG(os.fstat(fd).st_mode):os.close(fd);fail('Analytics source must be a regular log.')
+        return os.fdopen(fd,'rb')
+    current=open_log(path)
+    if current is None:return {'available':False,'lines':[],'cursor':cursor,'more':False}
+    rotated=None
+    try:
+        info=os.fstat(current.fileno()); selected=current
+        if inode and inode!=info.st_ino:
+            rotated=open_log(str(path)+'.1')
+            if rotated and os.fstat(rotated.fileno()).st_ino==inode and os.fstat(rotated.fileno()).st_size>offset:selected=rotated
+        info=os.fstat(selected.fileno())
+        start=offset if inode==info.st_ino and offset<=info.st_size else max(0,info.st_size-512*1024) if not inode else 0
+        selected.seek(start)
+        if not inode and start: selected.readline(8193) # discard a partial first record
+        start=selected.tell(); data=selected.read(512*1024)
+        end=data.rfind(b'\n')+1
+        if end: data=data[:end]
+        elif len(data)<512*1024: data=b'' # wait for a complete record
+        # An oversized record is discarded in bounded chunks instead of stalling forever.
+        position=start+len(data)
+        lines=[line.decode('utf-8','replace') for line in data.splitlines() if len(line)<=8192]
+        return {'available':True,'lines':lines,'cursor':{'inode':info.st_ino,'offset':position},'more':selected is not current or position<info.st_size}
+    finally:
+        current.close()
+        if rotated:rotated.close()
+
+
 def write_domain_config(domain, webroot, ssl_mode="disabled", suspended=False, php_socket=None):
     if ssl_mode not in {"disabled", "self", "letsencrypt", "imported"}: fail("Unsupported SSL mode.")
     if ssl_mode == "letsencrypt":
@@ -472,6 +564,8 @@ server {{
             if php_socket:
                 content += f''' location ~ \\.php$ {{ include snippets/fastcgi-php.conf; fastcgi_pass unix:{php_socket}; }}\n location ~ /\\. {{ deny all; }}\n'''
             content += "}\n"
+    if Path("/etc/nginx/snippets/masspanel-access.conf").is_file():
+        content = with_panel_access(content, domain)
     config = Path("/etc/nginx/sites-available") / ("masspanel-domain-" + domain + ".conf")
     enabled = Path("/etc/nginx/sites-enabled") / config.name
     previous = config.read_text(encoding="utf-8") if config.exists() else None
@@ -505,6 +599,7 @@ def website_rules_sync(payload):
                 or parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.fragment or parsed.username or parsed.password or len(target) > 2048
                 or any(ord(ch) < 32 or ch.isspace() or ch in '${};"\\' for ch in target) or code not in {301,302,307,308}):
             fail("Invalid website redirect.")
+        if source == "/masspanel" or source.startswith("/masspanel/"): fail("The /masspanel path is reserved for panel access.")
         lines.append(f"location = {source} {{ return {code} {target}; }}")
     settings = payload.get("settings", {})
     if not isinstance(settings, dict): fail("Invalid website protection settings.")
@@ -2429,6 +2524,8 @@ def main():
     elif operation == "service_list": result = service_list()
     elif operation == "service_action": result = service_action(payload)
     elif operation == "php_config": result = php_config(payload)
+    elif operation == "website_access_sync": result = website_access_sync(payload)
+    elif operation == "website_analytics_read": result = website_analytics_read(payload)
     elif operation == "website_logs": result = website_logs(payload)
     elif operation == "website_rules_sync": result = website_rules_sync(payload)
     elif operation in {"lock", "unlock", "password"}: result = mutate(payload, operation)

@@ -3,6 +3,7 @@ import { api } from '../legacy.jsx';
 import '../operations.css';
 import '../analytics.css';
 import ActivityAtlas from '../analytics/ActivityAtlas.jsx';
+import WebsiteAnalytics from '../analytics/WebsiteAnalytics.jsx';
 
 const percent = value => value == null ? 'Waiting for samples' : `${value.toFixed(1)}%`;
 const rate = value => value == null ? 'Waiting for samples' : `${(value / 1024).toFixed(1)} KiB/s`;
@@ -66,6 +67,7 @@ export default function AnalyticsPage({ session }) {
   return <section className="operations-page analytics-page"><header className="atlas-page-heading"><div><h1>Server analytics</h1><p>Explore activity. Follow the evidence.</p></div><div className="ops-actions atlas-toolbar"><label>Time range <select aria-label="Time range" value={window} onChange={e => setWindow(e.target.value)}><option value="1h">Last hour</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select></label><button onClick={() => setRevision(n => n + 1)}>Refresh analytics</button></div></header>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {!data && !error ? <p role="status">Loading analytics…</p> : null}
+    <WebsiteAnalytics window={window} revision={revision} />
     {data ? <>
       <p className="atlas-freshness" role="status">{latest ? `Last sample: ${date(latest.stamp)}. ${data.stale ? 'Measurements are stale; check the monitoring worker.' : 'Monitoring is current.'}` : 'No measurements yet. The monitoring worker collects about once a minute.'}</p>
       <div className="analytics-grid atlas-resources">{[['CPU', percent(latest?.cpu_percent)], ['Memory', percent(latest?.memory_percent)], ['Root disk', percent(latest?.disk_percent)], ['Swap', percent(latest?.swap_percent)], ['Network received', rate(latest?.rx_bytes_sec)], ['Network sent', rate(latest?.tx_bytes_sec)]].map(([label, value]) => <article key={label}><h2>{label}</h2><strong className="analytics-value">{value}</strong>{['CPU', 'Memory', 'Root disk'].includes(label) ? <div className="atlas-meter"><i style={{ width: `${Math.min(100, Math.max(0, parseFloat(value) || 0))}%` }} /></div> : null}</article>)}</div>
