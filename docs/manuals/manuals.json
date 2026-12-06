@@ -1,0 +1,719 @@
+[
+  {
+    "slug": "masspanel-installation-manual",
+    "title": "Installation & first setup",
+    "subtitle": "From a clean server to your first customer",
+    "cover": "installer",
+    "pages": [
+      {
+        "title": "Read this before installing",
+        "lead": "This guide follows the native Ubuntu 24.04 beta installer. Start with an expendable server, then rehearse recovery before admitting customers.",
+        "image": "dashboard",
+        "caption": "Real MassPanel dashboard in an isolated Ubuntu lab; synthetic users only.",
+        "steps": [
+          "Use a clean Ubuntu 24.04 LTS x86-64 server. The preflight minimum is 4 GB RAM and 15 GiB free disk. Allow additional space for customer data, mail, updates and backups.",
+          "Ubuntu 22.04, Debian 12/13, AlmaLinux 9 and Rocky Linux 9 currently provide planning profiles. Full installations remain blocked pending complete hosting and Grommunio acceptance.",
+          "Have a static public IPv4 address, root or sudo access, a provider recovery console, two distinct hostnames and an independently stored backup.",
+          "Use the versioned release containing the native mail fix. These screenshots document the development candidate dated 6 December 2026; they are not proof that an older published archive contains it."
+        ],
+        "note": "The lab validated native components, internal delivery and panel rollback. Public DNS/ACME, Internet delivery, signed live upgrades and complete mail/SQL recovery remain release gates. Never install over another hosting panel."
+      },
+      {
+        "title": "Plan names, DNS and ports",
+        "lead": "Replace every example with names and addresses you control. example.com and 203.0.113.10 are documentation examples; .test names in screenshots work only in the lab.",
+        "steps": [
+          "Create the panel and mail A records before setup. The installer checks that each name resolves exclusively to the specified IPv4 address.",
+          "Ask the IP provider to set PTR and confirm that outbound TCP 25 is permitted. DNS providers normally cannot change provider-owned PTR records.",
+          "Keep mail records DNS-only when using Cloudflare. If you publish AAAA records, also configure and test IPv6 routing and mail identity.",
+          "Allow only required services in both provider and host firewalls. Keep SSH or the recovery console open while changing firewall rules. Internal Gromox and admin listeners stay private."
+        ],
+        "note": "The installer runs on localhost:8080 through SSH. Do not expose it publicly. The native Grommunio admin proxy uses localhost:8090; customer webmail uses HTTPS /web/.",
+        "table": [
+          [
+            "Purpose",
+            "Example / requirement"
+          ],
+          [
+            "Panel address",
+            "panel.example.com: one unproxied A record to the public IPv4"
+          ],
+          [
+            "Mail address",
+            "mail.example.com: a separate unproxied A record to the same IPv4"
+          ],
+          [
+            "Reverse DNS",
+            "Provider PTR for the public IPv4 points to mail.example.com"
+          ],
+          [
+            "Website DNS",
+            "Decide between external DNS and your BIND authoritative nameservers"
+          ],
+          [
+            "Inbound TCP",
+            "22 (or your SSH port), 80, 443, 25, 587, 465, 993; 995 if POP3 is offered"
+          ],
+          [
+            "DNS service",
+            "TCP and UDP 53 if this server is authoritative"
+          ],
+          [
+            "Outbound",
+            "HTTPS for packages/ACME; TCP 25 for Internet delivery; DNS resolution"
+          ]
+        ]
+      },
+      {
+        "title": "Back up and verify the release",
+        "lead": "A snapshot gives you a clean starting point if installation fails. A release checksum detects corruption; publisher signatures establish who supplied it.",
+        "steps": [
+          "Take a provider or VM snapshot before setup. Record its ID and test how to restore it. If the machine already contains customer data, use a separate clean destination instead.",
+          "Download a versioned archive and its verification material from the MassPanel GitHub Releases page. Verify the signature against a signing key you already trust, then verify the published archive checksum.",
+          "If the release has no verifiable publisher signature, stop the public deployment and obtain the signed release. Do not treat the archive's internal inventory as a publisher signature.",
+          "Extract to an empty release directory. Keep the archive, release notes and verification result with your deployment record.",
+          "Run plan and check. These commands inspect the host without provisioning packages or services. Resolve every failed check before starting setup."
+        ],
+        "note": "Installer backups cover pre-install configuration only. They do not back up customer websites, databases, mail stores or the entire disk. Do not pipe an unverified downloaded script into a root shell.",
+        "code": "tar -xzf masspanel-VERSION.tar.gz -C /path/to/empty-release-directory\ncd /path/to/empty-release-directory\n./setup.sh plan\nsudo ./setup.sh check"
+      },
+      {
+        "title": "Open the private installer",
+        "lead": "Run setup on the new server, then view its private wizard from your own computer through SSH.",
+        "image": "installer",
+        "caption": "Actual installer form preview with documentation-only values. No installation was submitted from this screenshot.",
+        "steps": [
+          "On the server, run sudo ./setup.sh from the extracted, verified release. Keep the terminal open and read the printed tunnel instructions.",
+          "On your computer, run the SSH forwarding command below, replacing user@server. If local port 8080 is busy, free it before following this guide.",
+          "Open the exact localhost setup URL printed by the server. Keep its token private. It expires after four hours and is removed from the address bar by the wizard.",
+          "If an unused token expires, run sudo ./setup.sh --renew-token on the server. Renewal is refused after installation has started."
+        ],
+        "note": "This is a form reference, not a screenshot of a successful public installation. Never open or forward this wizard on the production server you are migrating away from.",
+        "code": "ssh -L 8080:127.0.0.1:8080 user@server"
+      },
+      {
+        "title": "Complete the setup form",
+        "lead": "Use the same hostnames and public IPv4 address that you prepared in DNS.",
+        "image": "installer",
+        "caption": "Installer fields; the password fields are intentionally empty in this reference.",
+        "steps": [
+          "Enter the server public IPv4, panel hostname and distinct mail hostname. Use hostnames only in those fields, without https:// or a path.",
+          "Choose the administrator username and a unique password of at least 16 characters. Confirm it and store it in your password manager.",
+          "Enter a working certificate contact email and your company/panel name. Check the DNS confirmation only after the records point correctly.",
+          "Choose Install everything once. The engine checks the host, saves configuration, installs services, sets identity and requests certificates before final health checks.",
+          "Wait for completion. Closing the browser does not remove the journal. Do not submit a second installation or remove state files to force a retry."
+        ],
+        "note": "The native mail bootstrap initially uses a short-lived self-signed certificate. Successful public setup still requires trusted certificates for the panel and mail host."
+      },
+      {
+        "title": "CLI setup and progress",
+        "lead": "The command-line path uses the same validation and journal as the browser installer.",
+        "steps": [
+          "Create /root/masspanel-config.json with the non-secret fields below. Use your real public address and contact email.",
+          "Create a separate root-owned password file with mode 0600 using a secure editor or password manager workflow. Put only the administrator password in it; never put the password in command arguments or Git.",
+          "Run the install command only after plan and check pass. --accept-changes does not bypass OS, DNS, conflict or integrity checks.",
+          "Watch status and the protected log. On failure, retain both the log and pre-install backup; investigate the failed stage or restore the clean VM snapshot. Automatic resume is not implemented.",
+          "After success, remove the password input file using your normal credential-handling procedure. Keep the password itself securely stored."
+        ],
+        "note": "The journal lives at /var/lib/masspanel-installer/state.json. Do not delete it to bypass a partial installation. Setup is not the upgrade command.",
+        "code": "{\"panel_host\":\"panel.example.com\",\n \"mail_host\":\"mail.example.com\",\n \"public_ip\":\"YOUR_PUBLIC_IPV4\",\n \"admin_user\":\"admin\",\n \"cert_email\":\"owner@example.com\",\n \"panel_name\":\"Example Hosting\"}\n\nsudo ./setup.sh install --config /root/masspanel-config.json \\\n  --password-file /root/masspanel-password --accept-changes\nsudo ./setup.sh status\nsudo tail -f /var/lib/masspanel-installer/install.log"
+      },
+      {
+        "title": "First sign-in and identity",
+        "lead": "Open the panel URL only after certificate validation and installation health checks succeed.",
+        "image": "login",
+        "caption": "Real login page. Local screenshot forwarding is a lab-only arrangement; operators use their trusted HTTPS panel address.",
+        "steps": [
+          "Browse to https://panel.example.com and confirm that your browser accepts the certificate without a warning. Sign in with the administrator created during setup.",
+          "Open Settings. Check the panel URL, central mail hostname, company name and support contact. Save only the values you intend customers to see.",
+          "Open Getting started for the setup checklist. Empty website and mailbox lists are expected on a new server.",
+          "Use Account security to enroll an authenticator. Save recovery codes outside the server, then test a fresh sign-in before relying on the account."
+        ],
+        "note": "Panel credentials, client credentials and mailbox credentials have different purposes. A Linux root password is not automatically a MassPanel administrator password."
+      },
+      {
+        "title": "Confirm certificates and mail identity",
+        "lead": "Panel HTTPS, website HTTPS and the central mail certificate are separate settings.",
+        "image": "certificates",
+        "caption": "The lab uses .test names and a private issuer, so certificate attention messages are expected here.",
+        "steps": [
+          "In Certificates, review the panel and mail host rows. For a real deployment, configure Nginx and obtain a trusted certificate after their DNS A records resolve correctly.",
+          "For customer websites, choose Let's Encrypt after the domain points at this server. Self-signed mode is for controlled testing and does not establish browser trust.",
+          "Check webmail at https://mail.example.com/web/ and verify IMAPS 993 plus authenticated submission 587 or 465 with a test mailbox.",
+          "Rehearse certificate renewal in a controlled environment. The mail helper restarts Gromox protocol services so they actually serve the renewed certificate; it also reloads Postfix and Nginx."
+        ],
+        "note": "Do not use an \u201cHTTPS enabled\u201d label alone as proof of trusted TLS. Verify the certificate hostname, chain, expiry and actual mail-client connection. Public ACME issuance was not exercised in this lab."
+      },
+      {
+        "title": "Build the first customer service",
+        "lead": "Follow this order so every resource belongs to the right customer.",
+        "image": "getting-started",
+        "caption": "Getting started links to the real setup pages. Checklist ticks describe configuration, not a completed disaster-recovery test.",
+        "steps": [
+          "Users > Create client: give each customer a separate account. Choose /usr/sbin/nologin when shell access is not required.",
+          "Users > Configure hosting: assign a package or custom limits and enable only the needed tools.",
+          "Websites > Add website: enter the domain and explicitly choose its client owner. Then configure DNS, website content and TLS.",
+          "Email & Groupware > Create mailbox: choose that customer's domain. Publish MX, SPF, DKIM and DMARC through the DNS provider you actually use.",
+          "Create and download a website backup. Set up independent SQL/mail recovery and perform a restore rehearsal before moving valuable data."
+        ],
+        "note": "The companion Operations manual explains each screen, including migration and preserving supported existing password hashes."
+      },
+      {
+        "title": "Acceptance before inviting customers",
+        "lead": "Treat the following as a deployment record. A green service indicator alone is not enough.",
+        "steps": [
+          "Use synthetic customers first. Keep delivery to real recipients blocked during a restore rehearsal and remove test data only when its purpose is complete.",
+          "Record the exact release, OS image, package versions, tested domains, backup IDs and any exceptions. Repeat affected checks after changes.",
+          "Keep other OS candidates blocked until their complete hosting and Grommunio runtime is validated; a container package check is not an installation test."
+        ],
+        "note": "6 December lab evidence: clean Ubuntu components, private wizard/mail port coexistence, panel provisioning, internal mail delivery, renewal hooks, account separation and panel rollback passed. Internet delivery, public ACME, full mail/SQL restore and other-OS runtime remain unvalidated.",
+        "table": [
+          [
+            "Check",
+            "Record the result"
+          ],
+          [
+            "Identity and isolation",
+            "Owner login; two separate clients; each sees only its own resources"
+          ],
+          [
+            "Website and database",
+            "Correct virtual host; PHP execution; real database read/write; trusted HTTPS"
+          ],
+          [
+            "DNS",
+            "Authoritative answers, registrar delegation, MX/SPF/DKIM/DMARC and provider PTR"
+          ],
+          [
+            "Mail",
+            "External send and receive; attachment and folder preservation; IMAP/webmail login"
+          ],
+          [
+            "Authentication",
+            "Wrong password denied; TLS required; unauthenticated relay rejected"
+          ],
+          [
+            "Recovery",
+            "Off-server backup; restore files, SQL and mail on a second isolated machine"
+          ],
+          [
+            "Maintenance",
+            "Trusted renewal; signed update; rollback; services healthy after reboot"
+          ]
+        ]
+      },
+      {
+        "title": "Installation troubleshooting and references",
+        "lead": "Start with the failed stage and its log. Preserve evidence before attempting recovery.",
+        "steps": [
+          "Repository installation instructions: github.com/demassimo/masspanel/blob/main/INSTALL.md",
+          "Platform status and native validation: docs/PLATFORMS.md and docs/NATIVE_MAIL_VALIDATION.md in the same repository.",
+          "Upstream component guidance: docs.grommunio.com/admin/installation/ and docs.grommunio.com/admin/manual_core/.",
+          "For operating tasks, use the companion Operations manual. For security reports, follow the repository SECURITY.md rather than posting credentials or customer logs publicly."
+        ],
+        "note": "MassPanel is source-available under its Hosting License; upstream components retain their own licences. Consult LICENSING.md, NOTICE and SOURCE_OFFER.md. This manual does not change licence or domain-tier terms.",
+        "table": [
+          [
+            "Symptom",
+            "First action"
+          ],
+          [
+            "Unsupported platform",
+            "Use the documented Ubuntu 24.04 beta target; do not edit the OS gate"
+          ],
+          [
+            "Existing service/port conflict",
+            "Use a clean destination; identify the listener instead of deleting customer services"
+          ],
+          [
+            "DNS mismatch",
+            "Compare both hostnames with the one public IPv4 supplied to setup"
+          ],
+          [
+            "Setup token expired",
+            "Renew only an unused wizard; otherwise inspect persisted status"
+          ],
+          [
+            "Mail service inactive",
+            "Inspect that individual unit and its journal; an active Nginx does not prove mail works"
+          ],
+          [
+            "Certificate failure",
+            "Check DNS, port 80 reachability and issuance logs; do not disable verification"
+          ],
+          [
+            "Partial install",
+            "Keep state and backups; investigate or restore the clean snapshot"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "masspanel-operations-manual",
+    "title": "Hosting & Grommunio",
+    "subtitle": "The illustrated operator manual",
+    "cover": "grommunio-inbox",
+    "pages": [
+      {
+        "title": "Work as the right account",
+        "lead": "Administrators manage the server. Each hosting customer should have a separate client login and ownership boundary.",
+        "image": "users",
+        "caption": "Synthetic labalice and labbob accounts. The lab operating-system account is not a hosting customer.",
+        "steps": [
+          "Open Users > Create client. Enter a unique username, display name and matching password. Store and deliver the credential securely.",
+          "Select the shell deliberately. Use /usr/sbin/nologin for customers who do not need shell access.",
+          "Use Configure hosting to apply limits. Use Impersonate only for authorized support; actions remain associated with the administrator.",
+          "After setup, sign in as the customer in a separate browser session and confirm that other customers' websites, databases, mail and backups are absent.",
+          "Lock access when appropriate, but do not confuse locking a login with independently suspending a website. Back up before any account deletion."
+        ],
+        "note": "Existing password preservation is a migration workflow, not a promise that newly created accounts automatically reuse source passwords."
+      },
+      {
+        "title": "Packages, limits and feature access",
+        "lead": "Create reusable packages in Hosting tools, then assign them to customers.",
+        "image": "hosting-package",
+        "caption": "Configure hosting drawer. Scroll within the drawer to see all feature overrides and linked domains.",
+        "steps": [
+          "In Hosting tools, create a package with the intended domain, disk-allocation, database, mailbox, cron and backup limits.",
+          "In Users > Configure hosting, select the package or Custom limits. Set the maximum domains and storage allocation.",
+          "Choose whether the client can add websites. Review feature overrides such as DNS, mail, PHP, SSH, backups and support.",
+          "Save hosting access and test the resulting client portal. A storage allocation indicator should not be mistaken for proof of a filesystem-enforced disk quota."
+        ],
+        "note": "Product-level domain capacity and package limits are separate. Read the active licence/tier terms before planning capacity; this guide does not remove any limit."
+      },
+      {
+        "title": "Create and own a website",
+        "lead": "A website must be associated with the customer who will manage it.",
+        "image": "add-website",
+        "caption": "Add website form with a reserved .test domain and an explicit client owner.",
+        "steps": [
+          "Open Websites > Add website. Enter a root domain such as example.com, without a URL scheme or path.",
+          "As administrator, select the correct Client. Confirm the owner before submitting.",
+          "After creation, review the owner and web-root path in the website list. The lab example is /home/labalice/domains/example.test/public_html.",
+          "Point DNS to the real server, upload content or install an application, then configure the certificate. Check the site using its hostname.",
+          "For a child hostname used only for mail, choose Add mail-only subdomain in Email & Groupware instead of creating another website."
+        ],
+        "note": "The screenshot uses example.test. Replace it with a real domain you control for public hosting. Never paste a .test domain into a production DNS plan."
+      },
+      {
+        "title": "DNS, nameservers and Cloudflare",
+        "lead": "Edit records at the provider that is authoritative for the domain; local records alone do not change Internet DNS.",
+        "image": "dns",
+        "caption": "Lab DNS diagnostics show private addresses and missing public PTR. Those values are not deployment instructions.",
+        "steps": [
+          "Choose built-in BIND or external DNS. For BIND, configure nameserver A/glue records where required and delegate the domain at its registrar.",
+          "In Domains & DNS, select the email domain and its parent zone. Use Generate required records, then review the generated MX, SPF, DKIM, DMARC and discovery entries.",
+          "With external DNS, publish those values there. With Cloudflare, Connect Cloudflare using your own restricted token: Zone Read and DNS Edit for only the required zones.",
+          "Keep the mail hostname DNS-only. Configure provider PTR separately. Check public answers after propagation using Getting started > Check email DNS.",
+          "Two nameserver names pointing at one machine do not provide independent redundancy. Add a separately operated secondary DNS service before promising resilient DNS."
+        ],
+        "note": "Use the generated DKIM value and selector, not an invented example key. Avoid duplicate SPF TXT records; combine authorized senders into the domain's intended policy."
+      },
+      {
+        "title": "Website files and safe editing",
+        "lead": "Select the domain before making any filesystem change.",
+        "image": "files",
+        "caption": "File manager for the synthetic website, showing the default index.html.",
+        "steps": [
+          "Open File manager and select the website in the left-hand list. Verify the current folder before uploading or editing.",
+          "Use Upload files for site assets. Use New folder or New file for small changes. Keep secrets and database dumps outside public_html.",
+          "Open a file, edit carefully and save. Keep an independent copy before overwriting a working configuration.",
+          "Advanced manager opens the integrated file tool when installed. It should remain scoped to the authenticated hosting account.",
+          "After deployment, verify the website in a browser and inspect its error logs. An uploaded file is not proof that the application runs."
+        ],
+        "note": "Restore a backup to an isolated location first when possible. Do not delete unknown files or change ownership recursively across another customer's home."
+      },
+      {
+        "title": "Install applications and WordPress",
+        "lead": "Use a fresh website and verify the application's current requirements before installing.",
+        "image": "apps",
+        "caption": "Actual application catalog. The lab captured available controls; this does not certify every catalog application.",
+        "steps": [
+          "Open App Installer and select the application. Choose a fresh website owned by the correct customer.",
+          "Enter the requested site title, administrator and contact details. Use a unique application password; the website administrator is distinct from the panel account.",
+          "Wait for the installed application entry. Test its front page, application login and a real data write. Review the managed MariaDB database in Databases.",
+          "For managed WordPress, use the WordPress recovery controls to load sites and create/list snapshots. Managed updates create a files-and-SQL snapshot first.",
+          "Before a WordPress restore, pause external jobs and other writers, confirm the requested credentials/second factor and keep an off-server recovery set."
+        ],
+        "note": "WordPress staging/cloning, broad multi-PHP support and complete WordPress restore acceptance are still release work. Do not install over an existing live site or treat a local snapshot as disaster recovery."
+      },
+      {
+        "title": "Databases: SQLite and MariaDB",
+        "lead": "The database screen distinguishes customer-created SQLite databases from managed application MariaDB databases.",
+        "image": "databases",
+        "caption": "The sample_app database was created through the real panel API and is a private SQLite database.",
+        "steps": [
+          "Choose the website in Database inventory. Create lightweight database makes SQLite; it does not create a general MariaDB database.",
+          "Select a SQLite database and use Run query for read-only SELECT statements. Application writes happen through your application.",
+          "Select a managed MariaDB application database to browse tables and rows. The row editor requires a primary key; review changes before saving.",
+          "Open AdminNeo only through the integrated authenticated link when available. Do not expose an unprotected database administration page.",
+          "Take an appropriate SQL dump or application snapshot before changing data. A website-file archive alone is not a database backup."
+        ],
+        "note": "Choose the database engine your application supports. Do not paste SQL from an untrusted source or use a full-server SQL dump to overwrite one customer on a shared server."
+      },
+      {
+        "title": "PHP, cron and website logs",
+        "lead": "Hosting tools contains runtime controls, scheduled tasks and service visibility.",
+        "image": "hosting-tools",
+        "caption": "Real service list in the lab. Some optional timers are deliberately disabled in this isolated test environment.",
+        "steps": [
+          "Scroll to PHP and website logs, select the site and review PHP-FPM, memory, upload-size and timeout settings. Apply only values the application needs.",
+          "Use View logs to inspect recent web access and error output when a site fails. Redact private values before sharing logs.",
+          "To add a cron job, select the website, choose a descriptive name, set a cron schedule and provide the command. Jobs run as the website owner and write to ~/logs/cron.log.",
+          "Use server time when planning schedules. Avoid overlapping backups, imports, application upgrades and long-running cron jobs.",
+          "Restart individual services only when needed. Service state is one diagnostic signal; verify the user-facing website or mail connection afterwards."
+        ],
+        "note": "The native Ubuntu profile uses PHP 8.3. A package checkbox does not install additional PHP versions. Do not promise arbitrary multi-PHP support from this screen."
+      },
+      {
+        "title": "Create mailboxes and forwarding",
+        "lead": "A hosted domain is automatically available for email. Keep each customer's mail under that customer's owned domain.",
+        "image": "create-mailbox",
+        "caption": "Mailbox creation drawer. The suggested password remains masked and is not included in the manual.",
+        "steps": [
+          "Open Email & Groupware > Create mailbox. Select the correct domain and enter only the local name, for example hello.",
+          "For a real inbox, leave Forward to empty. Choose a strong password and store it securely before creating the mailbox.",
+          "Set the intended quota and review the resulting Grommunio limits. Validate quota enforcement in your pilot; a saved UI value alone is not proof.",
+          "To create a forwarding address, enter the full destination address. Confirm that the destination is authorized and avoid routing loops.",
+          "Create the account, then verify login and actual delivery. For a mail-only child domain, use Add mail-only subdomain and select the owner of its parent website."
+        ],
+        "note": "The current create endpoint records the requested quota, but quota application requires separate validation. Do not advertise enforced per-mailbox limits until tested. Delete permanently removes the mailbox or alias; back it up first."
+      },
+      {
+        "title": "Mail clients and delivery checks",
+        "lead": "Use the full email address as the username and the central mail hostname for both incoming and outgoing servers.",
+        "image": "mail",
+        "caption": "A mailbox provisioned through MassPanel in the lab. Online port indicators do not prove Internet delivery.",
+        "steps": [
+          "Sign in, send between two controlled mailboxes and verify the message in the receiving inbox.",
+          "Before public use, test send and receive with an external mailbox you control. Check attachments, reply routing and spam decisions.",
+          "If receiving works but sending fails, check submission authentication, TLS and provider outbound TCP 25. If delivery fails, inspect Postfix logs and queue status."
+        ],
+        "note": "Do not use port 25 as the customer authentication/submission port. Internet delivery and Outlook/ActiveSync interoperability were not validated in this lab.",
+        "table": [
+          [
+            "Setting",
+            "Value for a real deployment"
+          ],
+          [
+            "Username",
+            "hello@example.com (full mailbox address)"
+          ],
+          [
+            "Incoming IMAP",
+            "mail.example.com / port 993 / SSL-TLS"
+          ],
+          [
+            "Outgoing SMTP",
+            "mail.example.com / port 587 / STARTTLS / authentication required"
+          ],
+          [
+            "Alternative SMTP",
+            "Port 465 / implicit SSL-TLS / authentication required"
+          ],
+          [
+            "Webmail",
+            "https://mail.example.com/web/"
+          ]
+        ]
+      },
+      {
+        "title": "Grommunio first sign-in",
+        "lead": "Open the webmail URL with the mailbox credentials, not the panel administrator credentials.",
+        "image": "grommunio-welcome",
+        "caption": "Real first-run Grommunio preferences for the synthetic mailbox.",
+        "steps": [
+          "At the Grommunio sign-in page, enter your full mailbox address and mailbox password.",
+          "On first use, review language, startup folder, theme and calendar work settings. Choose Get Started.",
+          "Open Mail and check Inbox, Sent Items, Drafts, Junk Email and Deleted Items. Confirm the account shown is the intended mailbox.",
+          "For a shared workstation, sign out when finished. Do not save credentials in an untrusted browser profile."
+        ],
+        "note": "Browser screenshots were captured through a localhost lab bridge; the remote TLS connection was verified against the lab CA. Normal users must use the real trusted HTTPS webmail URL."
+      },
+      {
+        "title": "Read, write and organize email",
+        "lead": "Grommunio provides the mailbox interface; MassPanel manages the hosting account and mailbox configuration.",
+        "image": "grommunio-inbox",
+        "caption": "A real message sent by the isolated SMTP acceptance test and received in the Grommunio inbox.",
+        "steps": [
+          "Select a message to read it. Use the new email control in the top toolbar to compose; verify the recipient before sending.",
+          "Use Search and Filter to find messages. Use Copy/Move to organize selected mail into folders.",
+          "Check Sent Items after sending. If a message remains in Outbox or is absent at the receiver, investigate delivery rather than repeatedly sending duplicates.",
+          "Deleted Items and Junk Email are different from a server backup. Confirm retention and recovery procedures with the operator before deleting important mail."
+        ],
+        "note": "The screenshot contains synthetic test mail only. Shared mailbox access must be deliberately granted; separate client accounts should not share an inbox by accident."
+      },
+      {
+        "title": "Calendar, contacts, tasks and notes",
+        "lead": "Grommunio groupware uses the navigation tabs across the top of the interface.",
+        "image": "grommunio-calendar",
+        "caption": "Actual calendar view in the lab; no real invitations or customer events were created.",
+        "steps": [
+          "Choose Calendar to inspect day/week/month views and create appointments. Check timezone, start/end times and attendees before saving or sending invitations.",
+          "Choose Contacts to maintain address-book entries. Review an entry before using it as an email or meeting recipient.",
+          "Use Tasks and Notes for personal work items. Keep confidential content within the correct account and access permissions.",
+          "Use Settings to review personal preferences. If you need phone synchronization, validate the installed ActiveSync/DAV/EWS endpoints with the exact client version first."
+        ],
+        "note": "Basic web screens were opened for this manual. Calendar invitations, mobile sync and external client interoperability are instructions for pilot validation, not certified results."
+      },
+      {
+        "title": "Mail security and quarantine",
+        "lead": "Inspect the reason for a filtering decision before releasing anything.",
+        "image": "mail-security",
+        "caption": "Mail tracking screen. An empty list is a screen reference, not proof that filtering is working.",
+        "steps": [
+          "Open Mail security and filter All mail, Quarantine, Rejected or Released. Search by sender, recipient, subject or queue ID.",
+          "Choose Inspect on an event to review its recipients, score and rule details. Compare these with the expected message.",
+          "Release only a message you have reviewed and intend to deliver. Deleting a quarantined message is permanent.",
+          "Validate Rspamd integration with controlled test mail. Check ClamAV signature freshness and the antivirus integration separately before promising malware scanning."
+        ],
+        "note": "A static \u201cactive\u201d badge is not a substitute for service health or a filtering test. Do not disable filtering globally to solve one false positive."
+      },
+      {
+        "title": "Account security and sessions",
+        "lead": "Protect the owner account first, then help each customer protect their own login.",
+        "image": "account-security",
+        "caption": "Real account-security page before enrollment. No authenticator seed or recovery code is shown.",
+        "steps": [
+          "Open Account security, enter the current password and choose Set up authenticator. Add the provided secret to your authenticator app.",
+          "Enter the six-digit code and confirm. Save recovery codes in a secure place outside this server; each code works once.",
+          "Test a new login. Keep the server clock synchronized because authenticator codes depend on time.",
+          "Review Signed-in devices. Sign out unfamiliar sessions or use Sign out everywhere when needed; revocation takes effect on the next request.",
+          "Before replacing or disabling an authenticator, confirm recovery access and follow the current-password and second-factor prompts."
+        ],
+        "note": "Do not put QR codes, seeds, passwords, recovery codes or session cookies in a support ticket or manual screenshot."
+      },
+      {
+        "title": "Firewall and storage checks",
+        "lead": "Use the firewall page to investigate an address, and the storage page to distinguish physical capacity from customer allocations.",
+        "image": "storage",
+        "caption": "Physical filesystems and customer allocations from the disposable VM.",
+        "steps": [
+          "In Firewall, inspect an IP before blocking or allowing it. Review Fail2ban thresholds and currently listening services.",
+          "Keep provider-console access and a working SSH session while changing protection. Re-test access from the intended administrator address.",
+          "In Server storage, review free space on the hosting filesystem and compare it with allocations. A configured allocation is not additional physical capacity.",
+          "Investigate growth in mail stores, databases, backups and logs. Add storage through an operating-system/provider maintenance procedure, then verify it appears.",
+          "Moving live customer homes requires a backed-up migration of files, permissions, mail and related configuration; this screen does not perform that migration."
+        ],
+        "note": "Firewall behavior, Fail2ban and storage changes require their own pilot tests. The manual does not certify a full firewall rollout on every supported planning profile."
+      },
+      {
+        "title": "Website backups and schedules",
+        "lead": "The Backups screen archives website files. Plan separate coverage for SQL, mail and account configuration.",
+        "image": "backups",
+        "caption": "A real website-file backup created from the synthetic site in this lab.",
+        "steps": [
+          "Open Backups, choose the website and select Create backup. Confirm that the new entry appears with its creation time.",
+          "Download a copy to independent storage. Check that it can be opened and that expected files are present.",
+          "In Hosting tools > Scheduled backups, choose the website, frequency, server time, retention and destination. Local, S3, SFTP, FTP and Drive options are exposed; test your selected destination.",
+          "For S3, configure the actual endpoint, bucket, region and restricted credentials requested by the form. Store credentials outside Git. Prefer encrypted transport and independent retention.",
+          "Before Restore, take a current backup and understand which files will be replaced. Rehearse on an isolated copy first and verify the resulting website."
+        ],
+        "note": "A successful website backup does not include MariaDB, Gromox mail stores or all client settings. FTP may expose credentials/content unless protected by a separate secure transport; prefer SFTP or HTTPS-backed storage."
+      },
+      {
+        "title": "Encrypted server recovery",
+        "lead": "The recovery tool produces a broader server set, but restore-stage deliberately does not overwrite a running server.",
+        "steps": [
+          "Create root-owned mode-0600 /etc/masspanel/recovery.json and a separate mode-0600 repository password file. Keep another copy of the password off-server.",
+          "Configure a Restic repository outside the included source paths. Limit storage credentials to the intended backup repository.",
+          "Run plan and init, then schedule a maintenance window. Pause additional application writers that MassPanel cannot know about.",
+          "Run backup --maintenance-window. Record the snapshot ID and confirm that previously active services return.",
+          "On a second isolated machine with matching software versions, restore-stage to a new destination directory. Review identities, SQL grants, mail rows/stores and configuration before applying anything.",
+          "Validate original logins, file ownership, SQL contents, mailbox folders/dates/attachments, internal mail and a subsequent backup. Never overwrite /etc/passwd or /etc/shadow wholesale."
+        ],
+        "note": "Selective complete client restore and automatic identity/database/mail recreation are not implemented. Full mail/SQL recovery remains an acceptance gate. See docs/RECOVERY.md for the configuration schema and detailed rehearsal.",
+        "code": "sudo masspanel-recovery plan\nsudo masspanel-recovery init\nsudo masspanel-recovery backup --maintenance-window\nsudo masspanel-recovery restore-stage SNAPSHOT_ID /srv/rehearsal-NEW"
+      },
+      {
+        "title": "Migrate from DirectAdmin",
+        "lead": "Use a clean destination and preserve the source until customers accept the migration.",
+        "image": "imports",
+        "caption": "The real Imports screen with no private customer archives staged.",
+        "steps": [
+          "Take verified independent native account backups and a source snapshot. Stage archives in /var/lib/masspanel-imports/directadmin/incoming, root-owned and mode 0600.",
+          "Follow docs/DIRECTADMIN_IMPORT.md to export identity hashes, map PHP versions and configure the restricted read-only source IMAP connection. Do not improvise an unrestricted source login.",
+          "In Imports, select staged backups and Inspect backups. Review compatibility warnings, collisions, capacity and password/hash support before Restore.",
+          "Keep customers off the destination while restoring. Verify website behavior, database grants, client logins and every mailbox's message coverage, dates, flags and sizes.",
+          "During cutover, pause source writes, run a final mail delta and verification, then deliberately change DNS/MX/PTR. Keep source backups and remove migration keys after acceptance."
+        ],
+        "note": "Supported Unix and database password hashes can be preserved; unsupported formats require review. Shared inbox history must be deliberately copied to each intended destination. No migration was performed for this manual."
+      },
+      {
+        "title": "Migration exceptions and preservation",
+        "lead": "An importer is not a guarantee of feature equivalence between panels.",
+        "steps": [
+          "Choose an explicit owner for each customer's domains, files, databases and mailbox. Verify as that client, not only as administrator.",
+          "If a job stops, retain its private report and snapshots. A partially restored account needs review before retrying; do not overwrite unknown resources.",
+          "After a crash, complete the documented temporary-mailbox-password cleanup before enabling destination mail access."
+        ],
+        "note": "cPanel/Plesk imports, cross-OS full restore and automatic selective client recovery are not available in this preview. Keep the previous system and backups until verification is accepted.",
+        "table": [
+          [
+            "Item",
+            "Required operator decision"
+          ],
+          [
+            "Shared inboxes",
+            "Identify every destination; copy agreed history without accidentally sharing future access"
+          ],
+          [
+            "Default mailboxes",
+            "Use the identity export; native backups can omit their password records"
+          ],
+          [
+            "Unsupported password hashes",
+            "Stop and choose a reviewed conversion/reset plan; do not claim unchanged passwords"
+          ],
+          [
+            "Database grants",
+            "Preserve supported user hashes and host/grant scope; never create anonymous access"
+          ],
+          [
+            "PHP and rewrite rules",
+            "Map actual installed versions; review Apache/OpenLiteSpeed rules for Nginx"
+          ],
+          [
+            "Mail metadata",
+            "Compare folders, dates, flags and message sizes; investigate every mismatch"
+          ],
+          [
+            "Other settings",
+            "Review cron, aliases, DKIM, vacation rules, spam settings and contacts/preferences"
+          ]
+        ]
+      },
+      {
+        "title": "Updates, rollback and release checks",
+        "lead": "Use the independent signed updater for upgrades. Do not rerun the first-install wizard over a working server.",
+        "image": "updates",
+        "caption": "Lab release-server access was deliberately redirected/blocked. The resulting certificate error is a stop condition, not a successful update check.",
+        "steps": [
+          "Back up customer data and take a provider snapshot before an upgrade. Read compatibility and release notes.",
+          "Open Updates or run masspanel-update check. Require successful signature, size and checksum validation before applying.",
+          "Apply during a maintenance window. Re-test panel login, website behavior, mail and backups afterwards.",
+          "If an update fails health checks, inspect its rollback result. Use rollback only after reviewing the recovery snapshot and the effects of reversing application changes."
+        ],
+        "note": "Updater snapshots and the tested panel/SQLite rollback are not full customer mail/SQL backups. Automatic installation is disabled by default. Do not bypass a signature or TLS failure.",
+        "code": "sudo masspanel-update check\nsudo masspanel-update apply\nsudo masspanel-update status\nsudo masspanel-update rollback"
+      },
+      {
+        "title": "Automation and alerts",
+        "lead": "Administrator API tokens cover all tenants. Give integrations the narrowest scope and a short expiry.",
+        "image": "automation",
+        "caption": "Real token and webhook forms, with no live credentials created.",
+        "steps": [
+          "In Automation, confirm your current password and second factor when enabled. Name the token and choose only the required scopes.",
+          "Copy the one-time token into the integration's secret store. Send it as an HTTPS Authorization: Bearer header, never in a URL.",
+          "Provisioning currently creates a domain for an existing client. Supply an Idempotency-Key and inspect the returned job; interrupted work requires review.",
+          "Configure a public HTTPS webhook only for an authorized receiver. Verify the timestamp and HMAC signature and deduplicate event IDs.",
+          "Use Getting started > Server alerts to inspect operational issues. An external monitor should also detect failure of MassPanel itself."
+        ],
+        "note": "See docs/AUTOMATION.md for scopes, payloads and signature verification. Full billing/client lifecycle APIs and email alert delivery are not implemented. No external notifications were sent for this manual."
+      },
+      {
+        "title": "Branding, storefront and support",
+        "lead": "Finish the customer-facing experience only after hosting and recovery tests pass.",
+        "image": "storefront",
+        "caption": "Storefront setup remains offline in the lab; this is a configuration reference.",
+        "steps": [
+          "In Settings, set your company name, support email, support URL, panel URL and central mail hostname. Review attribution and licence obligations.",
+          "In Storefront, configure the store name, address and sales contact. Prepare Packages, preview Theme and review Orders before publishing.",
+          "Treat plan requests as requests until your own fulfilment and payment process is verified. Do not assume billing collection or automatic provisioning from the storefront alone.",
+          "Use Support to create and manage tickets and link the correct domain. Use Activity to trace administrative changes and failed actions.",
+          "Never include passwords, customer mail contents, private keys or full database dumps in a public issue or ordinary support screenshot."
+        ],
+        "note": "Consult current LICENSING.md and the active tier before advertising pricing or capacity. MassPanel's original licence and separately licensed upstream components have different terms."
+      },
+      {
+        "title": "Daily checks and incident response",
+        "lead": "Keep a repeatable operating record and test recovery before an incident.",
+        "steps": [
+          "If a website fails, check its owner, DNS, virtual host, certificate, PHP pool, application database and error log in that order.",
+          "If mail fails, distinguish sign-in, submission, local delivery and Internet delivery. Check the corresponding service, TLS, DNS and queue rather than resetting all passwords.",
+          "If you need help, provide version, OS, a clear reproduction and a sanitized error. Downloaded private support summaries still need review before sharing."
+        ],
+        "note": "Keep backup passwords and provider recovery access outside the hosted server. A backup job completing is not proof that restored mail, SQL and identities will work.",
+        "table": [
+          [
+            "Cadence / trigger",
+            "Action"
+          ],
+          [
+            "Daily",
+            "Review failed services, disk pressure, backup failures and mail queue growth"
+          ],
+          [
+            "After provisioning",
+            "Test the client login, ownership, DNS, website/TLS and mailbox access"
+          ],
+          [
+            "After DNS/certificate changes",
+            "Check public answers and actual certificate chain/hostname on each service"
+          ],
+          [
+            "Before changes",
+            "Take the correct data backup and a recoverable snapshot; record current versions"
+          ],
+          [
+            "Periodically",
+            "Restore representative website, database and mail data on an isolated machine"
+          ],
+          [
+            "Incident",
+            "Preserve logs, note the exact time and scope, stop repeated destructive retries"
+          ]
+        ]
+      },
+      {
+        "title": "Reference map and known limits",
+        "lead": "These manuals describe the development candidate tested on 6 December 2026. Read release-specific notes before using a later build.",
+        "steps": [
+          "All repository paths above are relative to https://github.com/demassimo/masspanel. Screen labels may change between versions.",
+          "Grommunio upstream: https://docs.grommunio.com/admin/manual_core/ and https://docs.grommunio.com/guides/backup-restore/.",
+          "The photos in this guide are real software screenshots with synthetic accounts. Installer and empty/unconfigured screens are explicitly identified; none show customer production data.",
+          "Validated here: native Ubuntu component install, panel provisioning, internal authenticated delivery, webmail login, private listeners, renewal hooks, client separation and panel rollback. Other OS runtimes, public ACME/Internet mail and full mail/SQL restore remain gates."
+        ],
+        "note": "A manual is an operating reference, not a production certification. Keep this edition with its matching tested source and update the screenshots when the interface changes.",
+        "table": [
+          [
+            "Topic",
+            "Repository reference"
+          ],
+          [
+            "Install / platforms",
+            "INSTALL.md; docs/PLATFORMS.md"
+          ],
+          [
+            "Native mail validation",
+            "docs/NATIVE_MAIL_VALIDATION.md"
+          ],
+          [
+            "Recovery / WordPress",
+            "docs/RECOVERY.md"
+          ],
+          [
+            "DirectAdmin migration",
+            "docs/DIRECTADMIN_IMPORT.md"
+          ],
+          [
+            "Automation / Cloudflare",
+            "docs/AUTOMATION.md; docs/CLOUDFLARE.md"
+          ],
+          [
+            "Updates / security",
+            "UPDATES.md; SECURITY.md; docs/SECURITY_MODEL.md"
+          ],
+          [
+            "Roadmap / release gates",
+            "docs/PUBLIC_RELEASE.md; docs/RELEASE_READINESS.md"
+          ],
+          [
+            "Licences / source offer",
+            "LICENSING.md; NOTICE; THIRD_PARTY.md; SOURCE_OFFER.md"
+          ]
+        ]
+      }
+    ]
+  }
+]

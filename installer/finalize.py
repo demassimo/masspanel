@@ -7,6 +7,7 @@ import subprocess
 import sys
 import urllib.request
 from pathlib import Path
+from mail_health import check_mail
 
 
 def run(command, **kwargs):
@@ -35,8 +36,14 @@ def certificates():
 def health():
     run(['nginx','-t'])
     run(['systemctl','restart','masspanel','nginx'])
-    run(['systemctl','is-active','--quiet','masspanel','nginx','mariadb','named','postfix',
-         'grommunio-admin-api','gromox-http','gromox-imap','gromox-zcore','gromox-midb','rspamd'])
+    # systemctl with multiple units reports success when only one is active.
+    for service in ('masspanel','nginx','mariadb','named','postfix','saslauthd',
+                    'grommunio-admin-api','gromox-http','gromox-imap','gromox-pop3',
+                    'gromox-zcore','gromox-midb','gromox-istore','gromox-event',
+                    'gromox-delivery','gromox-delivery-queue','php8.3-fpm','rspamd'):
+        run(['systemctl','is-active','--quiet',service])
+    run(['grommunio-admin','domain','query'], stdout=subprocess.DEVNULL)
+    check_mail(os.environ['MASSPANEL_MAIL_HOST'])
     # Public HTTPS verifies certificate trust and hostname; no insecure TLS bypass.
     base = 'https://'+os.environ['MASSPANEL_PANEL_HOST']
     with urllib.request.urlopen(base,timeout=30) as response:

@@ -7,7 +7,7 @@ A web-only installation does not meet this release requirement.
 
 | Target (x86-64) | Native PHP profile | Current status |
 | --- | --- | --- |
-| Ubuntu 24.04 LTS | 8.3 | Existing beta installer; new engine still needs clean-VM acceptance |
+| Ubuntu 24.04 LTS | 8.3 | Native component installation/mail passed; public engine and recovery acceptance still required |
 | Ubuntu 22.04 LTS | 8.1 | Plan, checks and installer tests; full installation blocked |
 | Debian 12 | 8.2 | Plan, checks and installer tests; full installation blocked |
 | Debian 13 | 8.4 | Plan, checks and installer tests; full installation blocked |
@@ -64,3 +64,6 @@ Reference material: [Grommunio integration documentation](https://docs.grommunio
 [Ubuntu PHP packages](https://packages.ubuntu.com/search?keywords=php-fpm),
 [Debian PHP packages](https://packages.debian.org/search?keywords=fpm&suite=trixie).
 These describe upstream components; they are not a MassPanel support certification.
+
+Native Ubuntu results and package versions: [6 December validation](NATIVE_MAIL_VALIDATION.md).
+Illustrated guides: [installation and operations manuals](manuals/README.md).

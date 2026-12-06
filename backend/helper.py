@@ -44,9 +44,11 @@ MANAGED_SERVICES = {
     "gromox-delivery-queue": ("Mail delivery queue", False),
     "gromox-zcore": ("Gromox store service", False),
     "gromox-midb": ("Gromox mailbox database", False),
+    "gromox-istore": ("Gromox message store", False),
     "gromox-event": ("Gromox events", False),
     "gromox-timer": ("Gromox timers", False),
     "redis-server@grommunio": ("Grommunio cache", False),
+    "redis-server": ("Native Grommunio cache", False),
     "fail2ban": ("Brute-force protection", False),
     "cron": ("Scheduled jobs", False),
     "masspanel-system-mail-sorter.timer": ("System mailbox sorting", False),
@@ -487,7 +489,10 @@ def backup_schedule_sync(payload):
 
 def service_list():
     services = []
+    native_mail = Path('/etc/masspanel/grommunio.json').is_file()
     for unit, (description, critical) in MANAGED_SERVICES.items():
+        if unit == ('redis-server@grommunio' if native_mail else 'redis-server'):
+            continue
         loaded = subprocess.run(["/usr/bin/systemctl", "show", unit, "--property=LoadState", "--value"], capture_output=True, text=True, timeout=8, check=False).stdout.strip()
         if loaded in {"", "not-found"}:
             continue
@@ -670,10 +675,12 @@ def email_hash(payload):
 
 def grommunio_homeserver():
     path = Path('/etc/masspanel/directadmin-import.json')
+    if not path.exists():
+        path = Path('/etc/masspanel/grommunio.json')
     if not path.exists(): return '2'  # Preserve existing installations' default.
     info = path.lstat()
     if path.is_symlink() or not path.is_file() or info.st_uid != 0 or info.st_mode & 0o022:
-        fail('The mail import settings must be a protected root-owned regular file.')
+        fail('The mail settings must be a protected root-owned regular file.')
     value = json.loads(path.read_text()).get('homeserver', 0)
     if type(value) is not int or not 0 <= value <= 65535: fail('Invalid Grommunio home server.')
     return str(value)
@@ -1436,7 +1443,9 @@ def mail_certificate(payload):
             f"[ \"${{RENEWED_LINEAGE:-}}\" = \"{hook_lineage}\" ] || exit 0\n"
             f"install -o gromox -g gromox -m 0640 \"{hook_lineage}/fullchain.pem\" \"{gromox_bundle}\"\n"
             f"install -o gromox -g gromox -m 0600 \"{hook_lineage}/privkey.pem\" \"{gromox_key}\"\n"
-            "systemctl reload-or-restart gromox-http gromox-imap gromox-pop3\n"
+            # Gromox's HUP handlers do not recreate every protocol's TLS context.
+            "systemctl restart gromox-http gromox-imap gromox-pop3\n"
+            "postfix check\nnginx -t\nsystemctl reload postfix nginx\n"
         )
         atomic_write_text(renewal_hook, hook_content, 0o750)
         final_config = (
@@ -1464,7 +1473,7 @@ def mail_certificate(payload):
         run(["/usr/sbin/postfix", "check"]); run(["/usr/sbin/nginx", "-t"])
         run(["/usr/bin/systemctl", "reload", "postfix"]); run(["/usr/bin/systemctl", "reload", "nginx"])
         for service in ("gromox-http", "gromox-imap", "gromox-pop3"):
-            subprocess.run(["/usr/bin/systemctl", "reload-or-restart", service], capture_output=True, text=True, timeout=30)
+            run(["/usr/bin/systemctl", "restart", service], timeout=30)
         success = True
         return {"hostname": hostname, "certificate": cert, "mail_identity_configured": True}
     finally:
