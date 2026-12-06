@@ -28,6 +28,36 @@ class TenantFileTests(unittest.TestCase):
     def perform(self, operation, **values):
         files.perform(self.fd, {'operation': operation, **values})
 
+    def mapped_open(self, path, flags, *args, **kwargs):
+        return self.real_open(self.home if path == '/home' else path, flags, *args, **kwargs)
+
+    def test_private_home_parent_allows_owned_file_operations(self):
+        (self.home/'alice').mkdir()
+        account = SimpleNamespace(pw_name='alice', pw_uid=os.geteuid())
+        self.real_open = os.open
+        self.home.chmod(0o111)
+        try:
+            with patch.object(files.os, 'open', side_effect=self.mapped_open) as opened:
+                with files.hosting_home(account) as home:
+                    files.perform(home, {'operation':'mkdir','path':'domains/example.com/public_html/wp-content/mu-plugins'})
+                    files.perform(home, {'operation':'write','path':'domains/example.com/public_html/wp-content/mu-plugins/test.php','content':'safe'})
+                self.assertTrue(opened.call_args_list[0].args[1] & os.O_PATH)
+            self.assertEqual((self.home/'alice/domains/example.com/public_html/wp-content/mu-plugins/test.php').read_text(), 'safe')
+            self.assertEqual(self.home.stat().st_mode & 0o777, 0o111)
+        finally:
+            self.home.chmod(0o755)
+
+    def test_private_home_traversal_rejects_symlink_and_foreign_owner(self):
+        (self.home/'alice').symlink_to(self.outside, target_is_directory=True)
+        account = SimpleNamespace(pw_name='alice', pw_uid=os.geteuid())
+        self.real_open = os.open
+        with patch.object(files.os, 'open', side_effect=self.mapped_open):
+            with self.assertRaises(OSError), files.hosting_home(account): pass
+        (self.home/'alice').unlink(); (self.home/'alice').mkdir()
+        account.pw_uid = os.geteuid() + 1
+        with patch.object(files.os, 'open', side_effect=self.mapped_open):
+            with self.assertRaisesRegex(RuntimeError, 'ownership'), files.hosting_home(account): pass
+
     def test_absolute_and_traversal_paths_rejected(self):
         for path in ('/etc/cron.d/x', '../outside', 'a/../../outside', 'a//b', '.', 'a/./b', ''):
             with self.subTest(path=path), self.assertRaises(ValueError):
