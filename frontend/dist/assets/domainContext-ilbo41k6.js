@@ -1,0 +1,1 @@
+function o(e,n=""){const r=n||new URLSearchParams(window.location.search).get("domain")||"";return e.some(a=>a.domain===r)?r:e[0]?.domain||""}function t(e,n){return`${e}?${new URLSearchParams({domain:n})}`}export{t as d,o as p};

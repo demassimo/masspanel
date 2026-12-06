@@ -1,3 +1,4 @@
+@layer legacy {
 .licence-actions {
   display: flex;
   flex-wrap: wrap;
@@ -18,4 +19,6 @@
 
 @media (max-width: 520px) {
   .licence-actions button { width: 100%; }
+}
+
 }

@@ -1,3 +1,4 @@
+@layer legacy {
 .drawer {
   height: 100vh;
   height: 100dvh;
@@ -34,4 +35,6 @@
   bottom: 0;
   z-index: 2;
   background: #fff;
+}
+
 }

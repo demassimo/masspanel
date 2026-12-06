@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../legacy.jsx';
+import { api } from '../lib/api.js';
 
 const size = (bytes = 0) => {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

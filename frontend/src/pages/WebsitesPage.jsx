@@ -1,2 +1,2 @@
-import { Websites } from '../legacy.jsx';
+import { Websites } from '../features/websites/Websites.jsx';
 export default Websites;

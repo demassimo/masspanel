@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../legacy.jsx';
+import { api } from '../lib/api.js';
 import countries from '../data/world-countries.json';
 import { countryName } from './model.js';
 

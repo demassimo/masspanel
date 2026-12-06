@@ -1,0 +1,1 @@
+import{j as a}from"./index-B8Bsh1O1.js";function t({children:r,tone:s="neutral"}){return a.jsxs("span",{className:`mp-status ${s}`,children:[a.jsx("span",{"aria-hidden":"true",children:s==="success"?"✓":s==="warning"?"!":"•"}),r]})}export{t as S};

@@ -1,3 +1,4 @@
+@layer legacy {
 .store-code-warning {
   display: grid;
   gap: 3px;
@@ -37,3 +38,5 @@
   white-space: pre;
 }
 .store-data-reference p { font-size: 10px; color: var(--mp-muted); }
+
+}

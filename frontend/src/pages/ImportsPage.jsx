@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../legacy.jsx';
+import { api } from '../lib/api.js';
 
 const running = (job) => ['queued', 'inspecting', 'restoring'].includes(job?.phase);
 const size = (bytes) => `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
@@ -13,7 +13,11 @@ export default function ImportsPage({ session }) {
   const [confirmed, setConfirmed] = useState(false);
   const [merge, setMerge] = useState(false);
   async function refresh() {
-    try { setData(await api('/imports/directadmin')); }
+    try {
+      const result=await api('/imports/directadmin');
+      if(!Array.isArray(result.files)||!Array.isArray(result.jobs))throw new Error('Import service returned incomplete data. Refresh to try again.');
+      setData(result);setError('');
+    }
     catch (e) { setError(e.message); }
   }
   useEffect(() => { refresh(); }, []);

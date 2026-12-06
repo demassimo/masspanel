@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api } from '../legacy.jsx';
+import { api } from '../lib/api.js';
 
 const empty = { enabled: false, hostname: '', store_name: 'Hosting Store', currency: 'USD', contact_email: '', template_mode: 'default', custom_template: '', custom_css: '', custom_js: '' };
 const tabs = ['setup', 'packages', 'orders', 'theme'];

@@ -1,3 +1,4 @@
+@layer legacy {
 .database-viewer-actions {
   display: flex;
   align-items: center;
@@ -32,4 +33,6 @@
 .storage-allocation b {
   margin-top: 3px;
   font-size: 12px;
+}
+
 }
