@@ -168,7 +168,10 @@ class Atlas:
                     for address in ('1.1.1.1', '8.8.8.8', '2001:4860:4860::8888'):
                         reader.get(address)
                 temporary.chmod(0o640)
-                os.replace(temporary, self.path)
+                from maintenance import maintenance_lock
+                with maintenance_lock(p.BASE, blocking=False), p.db() as c:
+                    os.replace(temporary, self.path)
+                    c.execute("UPDATE maintenance_jobs SET enabled=0,detail='Manual database installed; automatic replacement paused.' WHERE name='geoip'")
             except (ValueError, OSError, maxminddb.InvalidDatabaseError):
                 return jsonify(error='Database could not be validated or saved. The previous database is unchanged.'), 400
             finally:

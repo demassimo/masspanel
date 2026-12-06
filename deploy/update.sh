@@ -14,7 +14,7 @@ if test -f "$stage/deploy/write-runtime-lock.py"; then
   install -m 0755 -o root -g root "$stage/deploy/write-runtime-lock.py" /usr/local/libexec/masspanel-write-runtime-lock
 fi
 install -m 0640 -o root -g masspanel "$stage/backend/app.py" /opt/masspanel/backend/app.py
-for module in host_runtime.py analytics_atlas.py analytics.py crypto_readiness.py account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
+for module in host_runtime.py maintenance.py maintenance_worker.py analytics_atlas.py analytics.py crypto_readiness.py account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
   install -m 0640 -o root -g masspanel "$stage/backend/$module" "/opt/masspanel/backend/$module"
 done
 install -m 0640 -o root -g masspanel "$stage/backend/helper.py" /opt/masspanel/backend/helper.py
@@ -104,6 +104,10 @@ install -m 0644 -o root -g root "$stage/deploy/masspanel-operations.service" /et
 install -m 0644 -o root -g root "$stage/deploy/masspanel-operations.timer" /etc/systemd/system/masspanel-operations.timer
 systemctl daemon-reload
 systemctl enable --now masspanel-operations.timer
+install -m 0644 -o root -g root "$stage/deploy/masspanel-maintenance.service" /etc/systemd/system/masspanel-maintenance.service
+install -m 0644 -o root -g root "$stage/deploy/masspanel-maintenance.timer" /etc/systemd/system/masspanel-maintenance.timer
+systemctl daemon-reload
+systemctl enable --now masspanel-maintenance.timer
 
 install -m 0755 -o root -g root "$stage/tools/recovery.py" /usr/local/sbin/masspanel-recovery
 
