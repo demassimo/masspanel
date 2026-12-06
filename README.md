@@ -5,7 +5,7 @@
 [![Ubuntu 24.04 LTS](https://img.shields.io/badge/Ubuntu-24.04_LTS-E95420?logo=ubuntu&logoColor=white)](INSTALL.md)
 [![Live demo](https://img.shields.io/badge/demo-live-0878f9)](https://demo.masscomputing.co.za/)
 
-MassPanel is a free, self-hosted web-hosting control panel for Ubuntu 24.04
+MassPanel is a free, self-hosted web-hosting control panel for Ubuntu 24.04 and Debian 13
 LTS. It is a source-available alternative for people evaluating cPanel,
 DirectAdmin, Plesk, CyberPanel, HestiaCP or ISPConfig. MassPanel manages hosting
 customers, websites, domains, DNS, databases, applications, TLS certificates,
@@ -52,7 +52,7 @@ compatibility or feature parity with another product.
 
 ## Install
 
-Use a new Ubuntu 24.04 LTS server with a public static IPv4 address. Read [INSTALL.md](INSTALL.md), prepare DNS and PTR records, extract a versioned release, and run `sudo ./setup.sh`. The command prints a private setup URL reachable through an SSH tunnel; no public setup port is opened. Read-only planning and preflight checks are available before installation.
+Use a new Ubuntu 24.04 LTS or Debian 13 server with a public static IPv4 address. Read [INSTALL.md](INSTALL.md), prepare DNS and PTR records, extract a versioned release, and run `sudo ./setup.sh`. The command prints a private setup URL reachable through an SSH tunnel; no public setup port is opened. Read-only planning and preflight checks are available before installation.
 
 Download the newest signed package from [GitHub Releases](https://github.com/demassimo/masspanel/releases). MassPanel is currently a public beta; begin with a clean test server and maintain independent backups.
 

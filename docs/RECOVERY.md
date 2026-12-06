@@ -51,6 +51,16 @@ service states before retrying. The partial work directory is deliberately kept;
 it contains private SQL and identity information. Do not upload it to support.
 Full backups are not scheduled automatically because they interrupt services.
 
+The CLI handles Ctrl-C, SIGTERM and SIGHUP by aborting the active operation and
+restarting paused services; another termination signal is ignored during that
+restart. SIGKILL, kernel failure and power loss cannot run cleanup. After such
+an interruption, stop any remaining backup process and inspect its log, then run
+`masspanel-recovery resume-services`. This uses the locked, root-private service
+journal to restart only previously active managed units. It needs no repository
+credentials, retains the partial work directory, and never marks the backup as
+complete or removes repository locks. Check services and repository integrity
+before moving the retained partial directory aside and retrying.
+
 ## Disaster-recovery rehearsal
 
 Provision an isolated destination with matching OS, MassPanel, MariaDB and

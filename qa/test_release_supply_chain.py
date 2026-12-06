@@ -35,6 +35,14 @@ class ArtifactTests(unittest.TestCase):
     def test_oversized_artifact_removed(self):self.exercise(b'changed',hashlib.sha256(b'changed').hexdigest(),2)
     def test_insecure_redirect_refused(self):
         with self.assertRaises(ValueError):loader.HTTPSRedirect().redirect_request(None,None,302,'',{},'http://example.test/a')
+    def test_bundled_adminneo_is_verified_without_network(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(loader.urllib.request,'build_opener') as opener:
+            target=Path(directory)/'adminneo.zip'
+            self.assertEqual(loader.download('adminneo',target),'5.7.0')
+            opener.return_value.open.assert_not_called()
+            catalog=json.loads(loader.CATALOG.read_text())
+            self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(),catalog['adminneo']['sha256'])
+
     def test_existing_target_and_symlink_not_modified(self):
         with tempfile.TemporaryDirectory() as directory:
             target=Path(directory)/'original';target.write_text('keep')

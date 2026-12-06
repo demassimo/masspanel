@@ -15,7 +15,7 @@ compatible software only. Complete licence texts are retained in
 | grommunio Sync | runtime commit `0d70954` / reference 2.5 | Exchange ActiveSync | AGPL-3.0 | Runtime and reference source archives |
 | grommunio DAV | runtime commit `752697a` / reference 1.7 | CalDAV and CardDAV | AGPL-3.0 | Runtime and reference source archives |
 | SnappyMail | 2.38.2 | Optional legacy webmail installer | AGPL-3.0 | Unmodified upstream archive containing its licence |
-| AdminNeo | 5.7.0 | MariaDB browser with separate MassPanel authentication configuration | Apache-2.0 or GPL-2.0 | Upstream archive plus Apache-2.0 text |
+| AdminNeo | 5.7.0 | MariaDB browser with separate MassPanel authentication configuration | Apache-2.0 or GPL-2.0 | Exact bundled upstream archive plus Apache-2.0 text |
 | FileBrowser Quantum | 2.1.0-stable | Per-account file manager using proxy authentication | Apache-2.0 | Exact upstream binary plus Apache-2.0 text |
 | WordPress | Stable selected by WP-CLI | Optional per-domain CMS | GPL-2.0-or-later | Downloaded from WordPress with upstream notices intact |
 | WP-CLI | 2.12.0 | WordPress lifecycle manager | MIT | Upstream PHAR |
@@ -67,3 +67,18 @@ RFC822 message bytes. The modified file retains its upstream copyright and
 SPDX `GPL-2.0-only WITH linking exception` notice. The complete source tree
 contains additional component-specific notices, all retained. Build details and
 source-offer requirements are in `docs/GROMOX_INTERNALDATE.md`.
+
+AdminNeo 5.7.0's generated download changed asset cache identifiers at the same
+URL during acceptance testing. The reviewed original archive is therefore
+bundled at `installer/artifacts/adminneo-5.7.0.zip`, verified against the catalog
+SHA-256 and covered by the signed MassPanel release inventory. Its PHP copyright
+and dual-license headers are preserved; redistribution uses Apache-2.0. No
+checksum mismatch is accepted or automatically repinned at installation time.
+
+Nextcloud 35.0.3 and Joomla 6.2.2 installation archives are pinned in the same
+catalog. The Nextcloud hash was checked against the upstream HTTPS checksum
+file and Joomla against its GitHub release asset digest. This establishes exact
+bytes, not an independent upstream signature. Archives are extracted as the
+client, with unsafe paths/types rejected; internal file symlinks are materialized
+as regular files. App updates initiated inside those applications retain their
+own upstream update mechanisms and are not covered by these installer pins.

@@ -3,7 +3,8 @@
     "version": "5.7.0",
     "url": "https://www.adminneo.org/files/5.7.0/mysql_en_default-blue/adminneo-5.7.0.zip",
     "sha256": "d0b8f1ae2ed5c7963c699e04e5b3af3d4c5701e0869612d0ebab12941aba8d30",
-    "max_bytes": 20000000
+    "max_bytes": 20000000,
+    "bundled": "adminneo-5.7.0.zip"
   },
   "filebrowser": {
     "version": "2.1.0-stable",
@@ -16,5 +17,17 @@
     "url": "https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar",
     "sha256": "ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c",
     "max_bytes": 30000000
+  },
+  "nextcloud": {
+    "version": "35.0.3",
+    "url": "https://download.nextcloud.com/server/releases/nextcloud-35.0.3.tar.bz2",
+    "sha256": "58401440ce81b7f8d445a8c2a8027572b616ef83592f96b121fd15ec8a1aed35",
+    "max_bytes": 350000000
+  },
+  "joomla": {
+    "version": "6.2.2",
+    "url": "https://github.com/joomla/joomla-cms/releases/download/6.2.2/Joomla_6.2.2-Stable-Full_Package.tar.gz",
+    "sha256": "b8987dfdef77427af23f5133670d847411f922fceefac24154a191905fb32283",
+    "max_bytes": 100000000
   }
 }

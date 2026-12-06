@@ -22,12 +22,15 @@ def download(name,target):
     target=Path(target)
     opener=urllib.request.build_opener(HTTPSRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
     request=urllib.request.Request(record['url'],headers={'User-Agent':'MassPanel-Installer'})
+    bundled = record.get('bundled')
+    if bundled is not None and (not isinstance(bundled,str) or Path(bundled).name != bundled):
+        raise ValueError('Invalid bundled artifact name.')
     digest=hashlib.sha256();total=0
     # Exclusive creation prevents following an existing file/symlink. Callers
     # supply a fresh private staging directory and install only after success.
     with target.open('xb') as output:
         try:
-            with opener.open(request,timeout=60) as response:
+            with ((CATALOG.parent/'artifacts'/bundled).open('rb') if bundled else opener.open(request,timeout=60)) as response:
                 while chunk:=response.read(1024*1024):
                     total+=len(chunk)
                     if total>record['max_bytes']:raise ValueError('Artifact exceeds the allowed size.')
@@ -39,5 +42,5 @@ def download(name,target):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('artifact',choices=['adminneo','filebrowser','wp-cli']);p.add_argument('output',type=Path)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('artifact',choices=['adminneo','filebrowser','wp-cli','nextcloud','joomla']);p.add_argument('output',type=Path)
     a=p.parse_args();print(download(a.artifact,a.output))

@@ -67,6 +67,12 @@ python3 "${STAGE_DIR}/installer/release.py" "${STAGE_DIR}" --files | \
 chmod 0644 /usr/share/masspanel/source/masspanel-corresponding-source.tar.gz
 
 install -m 0755 -o root -g root "${STAGE_DIR}/tools/recovery.py" /usr/local/sbin/masspanel-recovery
+install -m 0644 -o root -g root "${STAGE_DIR}/backend/host_runtime.py" /usr/local/libexec/host_runtime.py
+install -d -m 0755 -o root -g root /usr/local/libexec/masspanel-artifacts
+install -m 0644 -o root -g root "${STAGE_DIR}/installer/download.py" "${STAGE_DIR}/installer/artifacts.json" /usr/local/libexec/masspanel-artifacts/
+install -d -m 0755 -o root -g root /usr/local/libexec/masspanel-artifacts/artifacts
+install -m 0644 -o root -g root "${STAGE_DIR}/installer/artifacts/adminneo-5.7.0.zip" /usr/local/libexec/masspanel-artifacts/artifacts/
+install -m 0644 -o root -g root "${STAGE_DIR}/backend/app_archive.py" /usr/local/libexec/app_archive.py
 install -m 0755 -o root -g root /opt/masspanel/backend/helper.py /usr/local/libexec/masspanel-helper
 install -m 0750 -o root -g masspanel "${STAGE_DIR}/backend/scheduled_backup.py" /opt/masspanel/backend/scheduled_backup.py
 install -m 0755 -o root -g root "${STAGE_DIR}/deploy/system-mail-sorter.py" /usr/local/libexec/masspanel-system-mail-sorter

@@ -5,6 +5,23 @@ full Ubuntu/Debian/AlmaLinux/Rocky support yet.** Passing the tests below is
 necessary evidence, not certification that every feature or workload is safe.
 No production customer server was accessed during this assessment.
 
+## Follow-up: 2026.12.06.2-beta
+
+The follow-up closes additional installer, application data-loss and backup
+interruption issues. Debian 13 now joins Ubuntu 24.04 as a beta install target
+following clean native installation, hosting/mail, separate-VM recovery,
+signed-update/rollback and reboot checks. All public DNS/ACME and Internet mail
+checks remain outstanding. [Detailed results and limits](HOSTING_READINESS_VALIDATION.md).
+
+The regression suite now has **147 passing Python tests**. New native checks
+also demonstrate safe MariaDB collision handling, complete WordPress SQL/file
+restoration and preserved passwords/mail/SQL on a separate Debian installation.
+Storage enforcement remains open: the attempted ext4 project-quota design was
+rejected after an ordinary user bypassed inheritance in the lab.
+
+The evidence below describes the preceding release unless updated by the
+follow-up report. Neither release is ready for general commercial promotion.
+
 ## Fixes in this release
 
 - Updated Flask, cryptography and dnspython after dependency advisory findings;
@@ -87,8 +104,9 @@ run on a customer host.
 
 ## Remaining release gates
 
-1. **Full runtime ports:** Debian, AlmaLinux, Rocky Linux and Ubuntu 22.04 remain
-   installation-blocked. Complete and validate their native service paths,
+1. **Full runtime ports:** Debian 12, AlmaLinux, Rocky Linux and Ubuntu 22.04 remain
+   installation-blocked. Debian 13 has completed the beta native acceptance in
+   the follow-up report. Complete and validate their native service paths,
    package repositories, firewall and SELinux behavior. Current Python pins need
    Python 3.11 or later. Container package checks are not native OS acceptance.
 2. **Public hosting/mail acceptance:** validate authoritative public DNS, ACME

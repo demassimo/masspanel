@@ -18,6 +18,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from host_runtime import php_runtime
 
 USERNAME = re.compile(r"^[a-z][a-z0-9_-]{2,31}$")
 DOMAIN = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
@@ -32,7 +34,7 @@ SYSTEM_MAILBOX_CREDENTIALS = Path("/etc/masspanel/system-mailbox.json")
 MANAGED_SERVICES = {
     "nginx": ("Web server", True),
     "masspanel": ("MassPanel API", True),
-    "php8.3-fpm": ("PHP application runtime", False),
+    "PHP_SERVICE": ("PHP application runtime", False),
     "mariadb": ("MariaDB database", False),
     "bind9": ("Authoritative DNS", False),
     "postfix": ("SMTP transport", False),
@@ -219,7 +221,8 @@ def run(command, stdin=None, timeout=20):
     try:
         return subprocess.run(command, input=stdin, text=True, check=True, capture_output=True, timeout=timeout)
     except subprocess.CalledProcessError as exc:
-        fail((exc.stderr or exc.stdout or "Account operation failed.").strip()[:240])
+        fail("Server operation failed; private command input was not logged." if stdin is not None else
+             (exc.stderr or exc.stdout or "Account operation failed.").strip()[:240])
     except subprocess.TimeoutExpired:
         fail("Account operation timed out.")
     except (FileNotFoundError, PermissionError):
@@ -488,10 +491,15 @@ def backup_schedule_sync(payload):
     return {"schedule_count": len(schedules), "path": str(path)}
 
 
+def managed_services():
+    return {(php_runtime()["service"] if key == "PHP_SERVICE" else key): value
+            for key, value in MANAGED_SERVICES.items()}
+
+
 def service_list():
     services = []
     native_mail = Path('/etc/masspanel/grommunio.json').is_file()
-    for unit, (description, critical) in MANAGED_SERVICES.items():
+    for unit, (description, critical) in managed_services().items():
         if unit == ('redis-server@grommunio' if native_mail else 'redis-server'):
             continue
         loaded = subprocess.run(["/usr/bin/systemctl", "show", unit, "--property=LoadState", "--value"], capture_output=True, text=True, timeout=8, check=False).stdout.strip()
@@ -521,9 +529,9 @@ def service_list():
 def service_action(payload):
     unit = str(payload.get("service", ""))
     action = str(payload.get("action", ""))
-    if unit not in MANAGED_SERVICES or action not in {"start", "stop", "restart"}:
+    if unit not in managed_services() or action not in {"start", "stop", "restart"}:
         fail("Unsupported service action.")
-    if MANAGED_SERVICES[unit][1] and action == "stop":
+    if managed_services()[unit][1] and action == "stop":
         fail("This service keeps the panel reachable and cannot be stopped from the web interface.")
     if action == "restart" and unit in {"masspanel", "nginx"}:
         run(["/usr/bin/systemd-run", "--unit", f"masspanel-service-{unit.replace('.', '-')}--{int(time.time())}", "--on-active=2s", "/usr/bin/systemctl", "restart", unit], timeout=20)
@@ -1783,6 +1791,26 @@ def create_domain(payload):
     return {"domain": domain, "webroot": str(webroot)}
 
 
+def create_application_database(name, user, password, created):
+    # DDL is not transactional. Record only successful creations so a collision
+    # never causes rollback to delete an existing customer's database or user.
+    if not re.fullmatch(r"[a-z0-9_]{1,64}", name) or not re.fullmatch(r"[a-z0-9_]{1,64}", user) or not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", password):
+        raise ValueError("Invalid generated application database identity.")
+    run(["/usr/bin/mariadb"], f"CREATE DATABASE `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", timeout=40)
+    created["database"] = True
+    run(["/usr/bin/mariadb"], f"CREATE USER `{user}`@`localhost` IDENTIFIED BY '{password}';", timeout=40)
+    created["user"] = True
+    run(["/usr/bin/mariadb"], f"GRANT ALL PRIVILEGES ON `{name}`.* TO `{user}`@`localhost`;", timeout=40)
+
+
+def rollback_application_database(name, user, created):
+    sql = ""
+    if created.get("database"): sql += f"DROP DATABASE IF EXISTS `{name}`;"
+    if created.get("user"): sql += f"DROP USER IF EXISTS `{user}`@`localhost`;"
+    if sql:
+        subprocess.run(["/usr/bin/mariadb"], input=sql, text=True, capture_output=True, timeout=40)
+
+
 def wordpress_install(payload):
     domain = payload.get("domain", "")
     owner = validate_username(payload.get("owner"))
@@ -1799,23 +1827,19 @@ def wordpress_install(payload):
     if application_slug not in presets: fail("Unsupported application preset.")
     if not re.fullmatch(r"[A-Za-z0-9_.@-]{3,60}", admin_user): fail("Invalid WordPress administrator username.")
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", admin_email): fail("Invalid WordPress administrator email.")
-    if len(admin_password) < 12 or len(admin_password) > 256: fail("WordPress administrator password must contain 12-256 characters.")
+    if len(admin_password) < 12 or len(admin_password) > 256 or any(c in admin_password for c in "\r\n\x00"): fail("WordPress administrator password must contain 12-256 characters.")
     token = hashlib.sha256(domain.encode()).hexdigest()[:12]
     db_name = "mp_" + token
     db_user = "mpu_" + token
     db_password = secrets.token_urlsafe(30)
-    pool = Path("/etc/php/8.3/fpm/pool.d") / ("masspanel-" + owner + ".conf")
+    pool = Path(php_runtime()["pool_dir"]) / ("masspanel-" + owner + ".conf")
     socket = "/run/php/masspanel-" + owner + ".sock"
     group_name = grp.getgrgid(account.pw_gid).gr_name
     pool_existed = pool.exists()
     old_pool = pool.read_text(encoding="utf-8") if pool_existed else None
     index = webroot / "index.html"
     if not index.is_file() or index.is_symlink(): fail("A fresh website placeholder is required before installation.")
-    sql = (
-        f"CREATE DATABASE `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-        f"CREATE USER `{db_user}`@`localhost` IDENTIFIED BY '{db_password}';"
-        f"GRANT ALL PRIVILEGES ON `{db_name}`.* TO `{db_user}`@`localhost`;FLUSH PRIVILEGES;"
-    )
+    created_database = {}
     try:
         pool.write_text(f'''[{owner}]
 user = {owner}
@@ -1832,14 +1856,14 @@ php_admin_value[session.save_path] = /home/{owner}/tmp
 php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
 ''', encoding="utf-8")
         tmp = Path(account.pw_dir) / "tmp"; tmp.mkdir(mode=0o700, exist_ok=True); os.chown(tmp, account.pw_uid, account.pw_gid)
-        run(["/usr/bin/systemctl", "reload", "php8.3-fpm"], timeout=40)
-        run(["/usr/bin/mariadb"], sql, timeout=40)
+        run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], timeout=40)
+        create_application_database(db_name, db_user, db_password, created_database)
         index.unlink()
     except BaseException:
-        subprocess.run(["/usr/bin/mariadb"], input=f"DROP DATABASE IF EXISTS `{db_name}`;DROP USER IF EXISTS `{db_user}`@`localhost`;", text=True, capture_output=True, timeout=40)
+        rollback_application_database(db_name, db_user, created_database)
         if pool_existed: pool.write_text(old_pool, encoding="utf-8")
         else: pool.unlink(missing_ok=True)
-        subprocess.run(["/usr/bin/systemctl", "reload", "php8.3-fpm"], capture_output=True, timeout=40)
+        subprocess.run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], capture_output=True, timeout=40)
         raise
     try:
         run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/local/bin/wp", "core", "download", "--path=" + str(webroot)], timeout=180)
@@ -1853,7 +1877,7 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
         write_domain_config(domain, webroot, "self", False, socket)
         return {"domain": domain, "version": version, "db_name": db_name, "db_user": db_user, "admin_user": admin_user, "ssl_mode": "self"}
     except BaseException:
-        subprocess.run(["/usr/bin/mariadb"], input=f"DROP DATABASE IF EXISTS `{db_name}`;DROP USER IF EXISTS `{db_user}`@`localhost`;", text=True, capture_output=True, timeout=40)
+        rollback_application_database(db_name, db_user, created_database)
         for item in list(webroot.iterdir()):
             if item.is_dir():
                 import shutil
@@ -1866,7 +1890,7 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
             pool.write_text(old_pool, encoding="utf-8")
         else:
             pool.unlink(missing_ok=True)
-        subprocess.run(["/usr/bin/systemctl", "reload", "php8.3-fpm"], capture_output=True, timeout=40)
+        subprocess.run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], capture_output=True, timeout=40)
         raise
 
 
@@ -1893,16 +1917,16 @@ def application_install(payload):
     title = str(payload.get("title", domain)).strip()[:120]
     if not re.fullmatch(r"[A-Za-z0-9_.@-]{3,60}", admin_user): fail("Invalid administrator username.")
     if not valid_email_address(admin_email): fail("Invalid administrator email.")
-    if len(admin_password) < 12 or len(admin_password) > 256: fail("Administrator password must contain 12-256 characters.")
+    if len(admin_password) < 12 or len(admin_password) > 256 or any(c in admin_password for c in "\r\n\x00"): fail("Administrator password must contain 12-256 characters.")
     token = hashlib.sha256(domain.encode()).hexdigest()[:12]
     db_name, db_user, db_password = "mp_" + token, "mpu_" + token, secrets.token_urlsafe(30)
-    pool = Path("/etc/php/8.3/fpm/pool.d") / ("masspanel-" + owner + ".conf")
+    pool = Path(php_runtime()["pool_dir"]) / ("masspanel-" + owner + ".conf")
     socket = "/run/php/masspanel-" + owner + ".sock"
     group_name = grp.getgrgid(account.pw_gid).gr_name
     pool_existed = pool.exists(); old_pool = pool.read_text(encoding="utf-8") if pool_existed else None
     index = webroot / "index.html"
     if not index.is_file() or index.is_symlink(): fail("A fresh website placeholder is required before installation.")
-    sql = f"CREATE DATABASE `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;CREATE USER `{db_user}`@`localhost` IDENTIFIED BY '{db_password}';GRANT ALL PRIVILEGES ON `{db_name}`.* TO `{db_user}`@`localhost`;FLUSH PRIVILEGES;"
+    created_database = {}
     try:
         pool.write_text(f'''[{owner}]
 user = {owner}
@@ -1922,25 +1946,21 @@ php_admin_value[session.save_path] = /home/{owner}/tmp
 php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
 ''', encoding="utf-8")
         tmp = Path(account.pw_dir) / "tmp"; tmp.mkdir(mode=0o700, exist_ok=True); os.chown(tmp, account.pw_uid, account.pw_gid)
-        run(["/usr/bin/systemctl", "reload", "php8.3-fpm"], timeout=40)
-        run(["/usr/bin/mariadb"], sql, timeout=40)
+        run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], timeout=40)
+        create_application_database(db_name, db_user, db_password, created_database)
         index.unlink()
         with tempfile.TemporaryDirectory(prefix="masspanel-app-") as temp_dir:
             temp = Path(temp_dir)
-            if slug == "nextcloud":
-                archive = temp / "nextcloud.tar.bz2"
-                run(["/usr/bin/curl", "--proto", "=https", "--tlsv1.2", "--fail", "--location", "--max-time", "420", "-o", str(archive), "https://download.nextcloud.com/server/releases/latest.tar.bz2"], timeout=450)
-                run(["/usr/bin/tar", "-xjf", str(archive), "-C", str(temp), "--no-same-owner"], timeout=240)
-                run(["/usr/bin/cp", "-a", str(temp / "nextcloud") + "/.", str(webroot) + "/"], timeout=180)
-            else:
-                req = urllib.request.Request("https://api.github.com/repos/joomla/joomla-cms/releases/latest", headers={"User-Agent":"MassPanel/1.0","Accept":"application/vnd.github+json"})
-                with urllib.request.urlopen(req, timeout=30) as response: release = json.loads(response.read())
-                asset = next((item for item in release.get("assets", []) if re.fullmatch(r"Joomla_[0-9.]+-Stable-Full_Package\.tar\.gz", item.get("name", ""))), None)
-                if not asset: fail("The current Joomla installation package could not be located.")
-                archive = temp / "joomla.tar.gz"
-                run(["/usr/bin/curl", "--proto", "=https", "--tlsv1.2", "--fail", "--location", "--max-time", "240", "-o", str(archive), asset["browser_download_url"]], timeout=270)
-                run(["/usr/bin/tar", "-xzf", str(archive), "-C", str(webroot), "--no-same-owner"], timeout=180)
-        run(["/usr/bin/chown", "-R", f"{owner}:{group_name}", str(webroot)], timeout=180)
+            archive = temp / "application.tar"
+            run(["/usr/bin/python3", "/usr/local/libexec/masspanel-artifacts/download.py", slug, str(archive)], timeout=600)
+            # Root owns the private download directory and verified archive.
+            # The client can read them but cannot replace them during extraction.
+            os.chown(temp, 0, account.pw_gid); temp.chmod(0o750)
+            os.chown(archive, 0, account.pw_gid); archive.chmod(0o640)
+            command = ["/usr/sbin/runuser", "-u", owner, "--", "/usr/bin/python3",
+                       "/usr/local/libexec/app_archive.py", str(archive), str(webroot)]
+            if slug == "nextcloud": command += ["--prefix", "nextcloud"]
+            run(command, timeout=300)
         if slug == "nextcloud":
             data_dir = Path(account.pw_dir) / "nextcloud-data" / domain
             data_dir.mkdir(mode=0o750, parents=True, exist_ok=False); os.chown(data_dir, account.pw_uid, account.pw_gid)
@@ -1959,12 +1979,12 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
             cli = ["/usr/sbin/runuser", "-u", owner, "--", "/usr/bin/php", str(webroot / "installation" / "joomla.php"), "install", "--no-interaction", "--site-name=" + title, "--admin-user=" + title, "--admin-username=" + admin_user, "--admin-password=" + admin_password, "--admin-email=" + admin_email, "--db-type=mysqli", "--db-host=localhost", "--db-user=" + db_user, "--db-pass=" + db_password, "--db-name=" + db_name, "--db-prefix=" + prefix]
             php_with_private_arguments(owner, webroot / "installation" / "joomla.php", cli[6:], timeout=300)
             manifest = (webroot / "administrator" / "manifests" / "files" / "joomla.xml").read_text(encoding="utf-8", errors="ignore")
-            match = re.search(r"<version>\s*([^<]+)", manifest); version = match.group(1).strip() if match else release.get("tag_name", "installed")
+            match = re.search(r"<version>\s*([^<]+)", manifest); version = match.group(1).strip() if match else "installed"
         grant_panel_access(account, webroot)
         write_domain_config(domain, webroot, "self", False, socket)
         return {"domain":domain,"version":version,"db_name":db_name,"db_user":db_user,"admin_user":admin_user,"ssl_mode":"self"}
     except BaseException:
-        subprocess.run(["/usr/bin/mariadb"], input=f"DROP DATABASE IF EXISTS `{db_name}`;DROP USER IF EXISTS `{db_user}`@`localhost`;", text=True, capture_output=True, timeout=40)
+        rollback_application_database(db_name, db_user, created_database)
         import shutil
         for item in list(webroot.iterdir()):
             if item.is_dir(): shutil.rmtree(item, ignore_errors=True)
@@ -1972,7 +1992,7 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
         index.write_text("MassPanel website ready.\n", encoding="utf-8"); os.chown(index, account.pw_uid, account.pw_gid)
         if pool_existed: pool.write_text(old_pool, encoding="utf-8")
         else: pool.unlink(missing_ok=True)
-        subprocess.run(["/usr/bin/systemctl", "reload", "php8.3-fpm"], capture_output=True, timeout=40)
+        subprocess.run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], capture_output=True, timeout=40)
         raise
 
 
