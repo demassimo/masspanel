@@ -23,30 +23,9 @@ def dns_query(name, kind):
         return None
 
 
-def mail_diagnostics(domain, hostname, selector='mail'):
-    checks = []
-    queries = [('MX', domain, 'MX', None, 'Point MX to your mail hostname.'),
-               ('SPF', domain, 'TXT', 'v=spf1', 'Publish one SPF policy including your sending server or relay.'),
-               ('DKIM', selector + '._domainkey.' + domain, 'TXT', 'p=', 'Generate mail DNS in MassPanel, then publish its DKIM key.'),
-               ('DMARC', '_dmarc.' + domain, 'TXT', 'v=DMARC1', 'Publish a DMARC policy after validating SPF and DKIM.')]
-    for label, name, kind, marker, fix in queries:
-        value = dns_query(name, kind)
-        present = bool(value and (not marker or marker.lower() in value.lower()))
-        checks.append(dict(name=label, status='unknown' if value is None else 'pass' if present else 'warning',
-                           detail='Record found; policy alignment is not verified.' if present else 'Lookup unavailable.' if value is None else 'Expected record was not found.', action=fix))
-    if hostname:
-        addresses = dns_query(hostname, 'A')
-        checks.append(dict(name='Mail hostname', status='pass' if addresses else 'warning', detail='IPv4 address published.' if addresses else 'No IPv4 answer.', action='Publish the mail hostname A record.'))
-        import ipaddress
-        for value in (addresses or '').splitlines()[:4]:
-            try:
-                address = ipaddress.ip_address(value)
-            except ValueError:
-                continue
-            ptr = dns_query(address.reverse_pointer, 'PTR')
-            matches = bool(ptr and hostname.rstrip('.').lower() in [line.rstrip('.').lower() for line in ptr.splitlines()])
-            checks.append(dict(name='Reverse DNS', status='unknown' if ptr is None else 'pass' if matches else 'warning', detail='PTR matches the mail hostname.' if matches else 'PTR does not match the mail hostname.', action='Ask the IP provider to set reverse DNS to your mail hostname.'))
-    return checks
+def mail_diagnostics(domain, hostname, selector='auto'):
+    from mail_diagnostics import diagnose
+    return diagnose(domain,hostname,dns_query,selector if selector != 'auto' else None)
 
 
 class Operations:
@@ -75,6 +54,7 @@ class Operations:
         except (RuntimeError, KeyError):
             active['service-monitor'] = ('warning', 'Service checks are unavailable')
         with p.db() as c:
+            active.update(p.hosting_health.alerts(c))
             failed = c.execute("SELECT COUNT(*) FROM backup_schedules WHERE enabled=1 AND last_status='failed'").fetchone()[0]
             if failed:
                 active['backup-failure'] = ('critical', f'{failed} backup schedule(s) failed')
@@ -129,8 +109,11 @@ class Operations:
                 return jsonify(error='Mail domain not found.'), 404
             if p.security.limited('diagnostics:' + session['username'], 10, 300):
                 return jsonify(error='Please wait before running diagnostics again.'), 429
-            checks = mail_diagnostics(domain, p.product_settings().get('mail_hostname', ''))
-            return jsonify(domain=domain, checks=checks, limitations=['DNS records alone do not prove deliverability.', 'Outbound port 25, SMTP delivery and certificate validation require the acceptance test.'])
+            import re
+            selector=str((request.get_json(silent=True) or {}).get('selector','auto')).strip()
+            if not re.fullmatch(r'[A-Za-z0-9_-]{1,63}',selector):return jsonify(error='Enter a valid DKIM selector.'),400
+            checks = mail_diagnostics(domain, p.product_settings().get('mail_hostname', ''),selector)
+            return jsonify(domain=domain, checks=checks, limitations=['DNS records alone do not prove deliverability.', 'No email was sent. SPF include chains, DKIM signing, DMARC alignment and inbox placement are not verified.', 'Local SMTP/IMAP greeting and certificate checks are shown in Hosting health.'])
 
         @p.app.get('/api/operations/alerts')
         @p.require_auth

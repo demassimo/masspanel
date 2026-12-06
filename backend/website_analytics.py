@@ -24,6 +24,7 @@ def parse_line(line):
     match = LOG.match(line)
     if not match: return None
     address, timestamp, target, status, size, referrer, agent = match.groups()
+    if agent.startswith('MassPanel-Health/'): return None
     try:
         stamp = int(datetime.strptime(timestamp, '%d/%b/%Y:%H:%M:%S %z').timestamp())
         method, path, protocol = target.split(' ', 2)

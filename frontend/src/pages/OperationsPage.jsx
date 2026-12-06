@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../legacy.jsx';
 import { navigate } from '../app/routes.js';
 import '../operations.css';
+import HostingHealth from './HostingHealth.jsx';
 
 export default function OperationsPage({ session }) {
   const [data, setData] = useState(null);
@@ -10,6 +11,7 @@ export default function OperationsPage({ session }) {
   const [domains, setDomains] = useState([]);
   const [domain, setDomain] = useState('');
   const [diagnostics, setDiagnostics] = useState(null);
+  const [selector,setSelector]=useState('auto');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [clients, setClients] = useState([]);
@@ -73,7 +75,8 @@ export default function OperationsPage({ session }) {
       {!data ? <p>Loading your setup…</p> : !data.domains.length ? <div><p>No websites yet. Start by adding your domain.</p><button className="primary" onClick={() => navigate('websites')}>Add your first website</button></div> : data.domains.map(site => <div key={site.domain}><h3>{site.domain}</h3>{site.steps.map(step => <div className="ops-row" key={step.label}><span>{step.done ? '✓' : '○'} {step.label}</span><button onClick={() => navigate(step.page)}>{step.done ? 'Review' : 'Set up'}</button></div>)}</div>)}
       <p>{data?.note}</p>
     </article>
-    {session.features?.mail !== false ? <article className="ops-card"><h2>Email DNS diagnostics</h2><form onSubmit={e => { e.preventDefault(); run('/mail/diagnostics', { domain }, setDiagnostics); }}><label>Mail domain<select value={domain} onChange={e => { setDomain(e.target.value); setDiagnostics(null); }}>{domains.map(d => <option key={d.domain}>{d.domain}</option>)}</select></label><button className="primary" disabled={busy || !domain}>{busy ? 'Checking…' : 'Check email DNS'}</button></form>
+    {session.role === 'admin' ? <HostingHealth session={session} /> : null}
+    {session.features?.mail !== false ? <article className="ops-card"><h2>Email DNS diagnostics</h2><form onSubmit={e => { e.preventDefault(); run('/mail/diagnostics', { domain, selector }, setDiagnostics); }}><label>Mail domain<select value={domain} onChange={e => { setDomain(e.target.value); setDiagnostics(null); }}>{domains.map(d => <option key={d.domain}>{d.domain}</option>)}</select></label><label>DKIM selector<input aria-label="DKIM selector" value={selector} onChange={e=>setSelector(e.target.value)} placeholder="auto, mail, x, or your selector" maxLength={63} required /></label><button className="primary" disabled={busy || !domain}>{busy ? 'Checking…' : 'Check email DNS'}</button></form>
       {diagnostics?.checks.map((check, i) => <div key={`${check.name}-${i}`} className="ops-row"><div><strong>{check.name}</strong><p>{check.detail} {check.status !== 'pass' ? check.action : ''}</p></div><span className="ops-tag">{check.status}</span></div>)}
       {diagnostics?.limitations.map(note => <p key={note}>{note}</p>)}
     </article> : null}

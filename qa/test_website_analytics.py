@@ -33,6 +33,7 @@ class WebsiteAnalyticsTests(unittest.TestCase):
         self.assertEqual(parsed['path'],'/users/:private/:id')
         self.assertEqual(parsed['referrer'],'example.org')
         self.assertIsNone(parse_line('invalid'))
+        self.assertIsNone(parse_line(line(agent='MassPanel-Health/1.0')))
         self.assertIsNone(parse_line(line('/masspanel/login?secret=hidden')))
         self.assertEqual(parse_line(line('/image.png'))['page'],0)
     def test_aggregation_and_daily_visitors_not_raw_addresses(self):

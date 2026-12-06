@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """One bounded worker tick. systemd prevents overlapping runs."""
 import json
-from app import app, automation, db, operations, analytics, website_analytics
+from app import app, automation, db, operations, analytics, website_analytics, hosting_health
 
 
 def main():
     with app.app_context():
         with db() as c:
             previous = {r['key']: r['severity'] for r in c.execute('SELECT key,severity FROM operational_alerts WHERE resolved_at IS NULL')}
+        hosting_health.tick()
         current = operations.collect_alerts()
         analytics.tick()
         website_analytics.tick()
