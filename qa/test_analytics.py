@@ -137,3 +137,17 @@ class CryptoTests(unittest.TestCase):
             self.assertEqual(config.read_text(), 'original config')
             self.assertEqual(config.stat().st_mode & 0o777, 0o640)
             self.assertEqual(calls[0][-1], 'tls_eecdh_auto_curves = X25519MLKEM768 X25519 prime256v1')
+
+    def test_crypto_probe_selects_configured_mail_hostname(self):
+        calls=[]
+        def command(args, **kwargs):
+            if args[0].endswith('postconf'):return 0,'mail.example.test\n'
+            if 'version' in args:return 0,'OpenSSL 3.5.10'
+            if 'list' in args:return 0,'X25519MLKEM768'
+            return 0,'kexalgorithms mlkem768x25519-sha256'
+        def probe(port, host, starttls=None):
+            calls.append((port,host));return {'port':port,'status':'verified','group':'X25519MLKEM768'}
+        with patch.object(crypto_readiness,'command',side_effect=command), patch.object(crypto_readiness,'tls_probe',side_effect=probe):
+            crypto_readiness.collect()
+        self.assertIn((443,'mail.example.test'),calls)
+        self.assertNotIn((443,'localhost'),calls)

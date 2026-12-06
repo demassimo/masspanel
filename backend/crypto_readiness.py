@@ -42,22 +42,19 @@ def collect():
     tls_supported = rc == 0 and TLS_GROUP in groups
     match = re.search(r'OpenSSL (\d+)\.(\d+)', version)
     old_library = bool(match and tuple(map(int, match.groups())) < (3, 5))
-    mail_host = 'localhost'
-    try:
-        host = json.loads(Path('/etc/masspanel/grommunio.json').read_text()).get('mail_hostname', '')
-        # Native bootstrap stores hostname; old installations may use mail_hostname.
-        host = host or json.loads(Path('/etc/masspanel/grommunio.json').read_text()).get('hostname', '')
-        if re.fullmatch(r'[a-zA-Z0-9.-]{1,253}', host):
-            mail_host = host
-    except (OSError, ValueError):
-        pass
+    # The mail runtime JSON stores only a homeserver ID, not its public name.
+    # Use Postfix's current mail identity so HTTPS probes select the webmail vhost.
+    rc, identity = command(['/usr/sbin/postconf', '-h', 'myhostname'])
+    mail_host = identity.strip() if rc == 0 else ''
+    if not re.fullmatch(r'(?=.{4,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}', mail_host):
+        mail_host = None
     services = []
     for name, port, hostname, starttls in (
             ('Panel HTTPS', 8443, 'localhost', None),
             ('Webmail HTTPS', 443, mail_host, None),
             ('SMTP submission', 587, mail_host, 'smtp'),
             ('IMAP', 993, mail_host, None)):
-        result = tls_probe(port, hostname, starttls) if tls_supported else dict(port=port, status='unsupported' if old_library else 'unverified', group=None)
+        result = tls_probe(port, hostname, starttls) if tls_supported and hostname else dict(port=port, status='unsupported' if old_library else 'unverified', group=None)
         services.append(dict(name=name, **result))
     return dict(checked_at=stamp, openssl=version.strip() if version else 'unknown',
                 ssh=dict(status='configured' if algorithms else 'unverified', algorithms=algorithms),

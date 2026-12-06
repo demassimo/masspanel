@@ -72,3 +72,18 @@ Sources: [OpenSSH post-quantum guidance](https://www.openssh.org/pq.html),
 [OpenSSL 3.5 group configuration](https://docs.openssl.org/3.5/man3/SSL_CONF_cmd/),
 [Postfix forward secrecy](https://www.postfix.org/FORWARD_SECRECY_README.html),
 [Nginx TLS group selection](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve).
+
+## Webmail update compatibility
+
+This release also repairs the known older MassPanel authentication replacement,
+using the exact installed Grommunio package checked against trusted APT metadata.
+It preserves upstream Keycloak behavior and adds only a narrow mailbox-access
+check. Per-mailbox web access and account suspension use separate deny-lists so
+re-enabling one does not undo the other. Existing disabled mailbox settings are
+carried into the policy during update. Unknown vendor login layouts fail the
+update instead of replacing authentication blindly. If independently upgrading
+Grommunio packages, reapply the MassPanel integration and verify both disabled
+mailbox access and normal login before reopening service.
+
+The updater now checks the managed webmail page over certificate-validated local
+HTTPS as well as the panel API. A webmail HTTP failure cannot pass update health.

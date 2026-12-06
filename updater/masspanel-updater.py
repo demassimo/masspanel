@@ -126,6 +126,17 @@ def healthcheck():
         run(["/usr/bin/systemctl","is-active","--quiet",service])
     run(["/usr/bin/curl","--fail","--silent","--show-error","--max-time","15","http://127.0.0.1:8100/api/live"])
     if not Path("/opt/masspanel/frontend/index.html").is_file(): raise RuntimeError("Frontend entrypoint is missing.")
+    if Path('/etc/masspanel/grommunio.json').is_file():
+        host = run(['/usr/sbin/postconf', '-h', 'myhostname']).stdout.strip()
+        if not re.fullmatch(r'(?=.{4,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}', host):
+            raise RuntimeError('Managed webmail hostname is invalid.')
+        response = run(['/usr/bin/curl', '--fail', '--silent', '--show-error', '--max-time', '20',
+                        '--noproxy', '*', '--resolve', host+':443:127.0.0.1',
+                        '--cacert', '/etc/grommunio-common/ssl/server-bundle.pem',
+                        '--output', '/dev/null', '--write-out', '%{http_code}', 'https://'+host+'/web/'])
+        if response.stdout.strip() != '200':
+            raise RuntimeError('Managed webmail login page is unavailable.')
+
 def check():
     cfg,url,channel=load_config(); manifest=fetch_json(url); version,artifact=verify_manifest(manifest)
     if manifest["channel"]!=channel: raise RuntimeError("Release channel does not match this server configuration.")

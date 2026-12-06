@@ -64,3 +64,22 @@ class UpdateSafetyTests(unittest.TestCase):
         self.assertIn(['/usr/bin/systemctl','start','masspanel'],calls)
         self.assertIn(['/usr/bin/systemctl','start','masspanel-filebrowser'],calls)
         self.assertFalse(any(args[0]=='/usr/bin/bash' for args in calls))
+
+class WebmailHealthTests(unittest.TestCase):
+    def test_managed_webmail_uses_local_routing_and_rejects_redirects(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            for name in ('opt/masspanel/frontend/index.html','etc/masspanel/grommunio.json'):
+                path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('fixture')
+            commands=[]
+            def run(args, **kwargs):
+                commands.append(args)
+                output='mail.example.test' if args[0].endswith('postconf') else '302' if '--write-out' in args else ''
+                return subprocess.CompletedProcess(args,0,stdout=output)
+            with patch.object(u,'Path',side_effect=lambda value:root/str(value).lstrip('/')),patch.object(u,'run',side_effect=run):
+                with self.assertRaisesRegex(RuntimeError,'webmail login page'):u.healthcheck()
+            web=commands[-1]
+            self.assertIn('mail.example.test:443:127.0.0.1',web)
+            self.assertIn('--cacert',web)
+            self.assertNotIn('--insecure',web)
+            self.assertNotIn('--location',web)

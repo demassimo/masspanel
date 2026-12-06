@@ -49,9 +49,9 @@ if test -d "$stage/deploy/fail2ban"; then
   systemctl enable --now fail2ban >/dev/null
   systemctl restart fail2ban
 fi
-if test -f "$stage/deploy/runtime-patches/class.webappauthentication.php" && test -d /usr/share/grommunio-web/server/includes/core; then
-  install -m 0644 -o root -g root "$stage/deploy/runtime-patches/class.webappauthentication.php" /usr/share/grommunio-web/server/includes/core/class.webappauthentication.php
-fi
+# Preserve upstream authentication and its Keycloak/MFA protections. Repair only
+# the known obsolete full-file replacement left by earlier MassPanel updates.
+python3 "$stage/deploy/repair-webmail-runtime.py"
 install -d -m 0755 -o root -g root /opt/masspanel/frontend/assets
 # Hashed assets are immutable. Keep earlier versions so tabs opened before an
 # upgrade can finish loading their modules; publish the new HTML entrypoint last.

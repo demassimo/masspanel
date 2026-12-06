@@ -46,8 +46,9 @@ class NativeMailTests(unittest.TestCase):
     def test_create_and_update_apply_quota_to_the_real_cli(self):
         payload={'full_email':'hello@example.com','password':'A safe example password','quota_mb':512}
         for operation in (h.grommunio_email_create,h.grommunio_email_update):
-            with self.subTest(operation=operation.__name__),patch.object(h,'run') as run,patch.object(h.subprocess,'run',return_value=subprocess.CompletedProcess([],0)):
+            with self.subTest(operation=operation.__name__),patch.object(h,'run') as run,patch.object(h.subprocess,'run',return_value=subprocess.CompletedProcess([],0)),patch.object(h,'set_mailbox_web_access') as access:
                 operation(payload)
+                access.assert_called_once_with('hello@example.com',True)
                 calls=[c.args[0] for c in run.call_args_list]
                 self.assertTrue(any('prohibitreceivequota=524288' in c for c in calls))
                 self.assertFalse(any(payload['password'] in ' '.join(c) for c in calls))
