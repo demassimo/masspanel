@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import contextlib
 import datetime as dt
 import hashlib
 import grp
@@ -9,6 +10,7 @@ import pwd
 import re
 import secrets
 import smtplib
+import stat
 import subprocess
 import sys
 import tempfile
@@ -150,36 +152,130 @@ def hosting_storage_usage(payload):
     return {"username":username,"used_bytes":used_bytes}
 
 
+@contextlib.contextmanager
+def pinned_directory(path):
+    """Open every absolute path component without following symlinks."""
+    path = Path(path)
+    if not path.is_absolute() or '..' in path.parts: fail("Unsafe directory path.")
+    fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        for part in path.parts[1:]:
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd); fd = child
+        yield fd
+    finally: os.close(fd)
+
+
+def mount_id(fd):
+    for line in Path(f"/proc/self/fdinfo/{fd}").read_text().splitlines():
+        if line.startswith("mnt_id:"): return int(line.split()[1])
+    fail("Cannot determine workspace mount identity.")
+
+
+def fd_path(fd):
+    return f"/proc/{os.getpid()}/fd/{fd}"
+
+
+def bind_pinned_directory(source_fd, target_fd):
+    # Use the kernel API directly: mount(8) versions may canonicalize /proc fd
+    # paths or reopen them through the newer mount API, losing the pinned path.
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.mount.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_ulong, ctypes.c_void_p]
+    libc.mount.restype = ctypes.c_int
+    if libc.mount(os.fsencode(fd_path(source_fd)), os.fsencode(fd_path(target_fd)), None, 4096, None) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def unmount_pinned_directory(target_fd):
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.umount2.argtypes = [ctypes.c_char_p, ctypes.c_int]
+    libc.umount2.restype = ctypes.c_int
+    # Our pinned descriptor necessarily holds a reference to this mount. Detach
+    # it from the namespace now; existing in-flight handles drain on close.
+    if libc.umount2(os.fsencode(fd_path(target_fd)), 2) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
 def filebrowser_workspace_sync(payload):
+    try: return _filebrowser_workspace_sync(payload)
+    except OSError: fail("Unsafe or unavailable website workspace path.")
+
+
+def _filebrowser_workspace_sync(payload):
+    # Bind mounts belong in the host namespace, not the API's PrivateTmp view.
+    if os.stat('/proc/self/ns/mnt').st_ino != os.stat('/proc/1/ns/mnt').st_ino:
+        result = run(["/usr/bin/nsenter", "--mount=/proc/1/ns/mnt", "--",
+                      "/usr/local/libexec/masspanel-helper"],
+                     json.dumps({**payload, "operation":"filebrowser_workspace_sync"}), timeout=180)
+        response = json.loads(result.stdout)
+        if not response.get("ok"): fail("Workspace synchronization failed.")
+        return {key: value for key, value in response.items() if key != "ok"}
     workspace_user = validate_username(payload.get("workspace_user"))
     entries = payload.get("domains")
     if not isinstance(entries, list) or len(entries) > 10000: fail("Invalid website workspace.")
-    workspace = Path("/home") / workspace_user / "websites"
-    workspace.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-    workspace.mkdir(mode=0o755, exist_ok=True)
-    host_mount = ["/usr/bin/nsenter", "--mount=/proc/1/ns/mnt", "--"]
+    home = Path("/home") / workspace_user
+    if workspace_user == 'masspanel-admin':
+        # This is a virtual admin workspace, never an ordinary hosting account.
+        home.mkdir(mode=0o755, exist_ok=True)
     wanted = {}
     for entry in entries:
         if not isinstance(entry, dict): fail("Invalid website workspace entry.")
         domain = str(entry.get("domain", "")).lower().strip()
         owner = validate_username(entry.get("owner"))
         if not DOMAIN.fullmatch(domain): fail("Invalid website domain.")
-        _, target = domain_paths(domain, owner, entry.get("webroot"))
-        wanted[domain] = target
-    for item in workspace.iterdir():
-        if item.name in wanted: continue
-        if subprocess.run(host_mount + ["/usr/bin/mountpoint", "-q", str(item)], check=False).returncode == 0:
-            run(host_mount + ["/usr/bin/umount", str(item)])
-        if item.is_symlink(): item.unlink()
-        elif item.is_dir(): item.rmdir()
-    for domain, target in wanted.items():
-        link = workspace / domain
-        if link.is_symlink(): link.unlink()
-        link.mkdir(mode=0o755, exist_ok=True)
-        mounted = subprocess.run(host_mount + ["/usr/bin/mountpoint", "-q", str(link)], check=False).returncode == 0
-        if mounted: continue
-        run(host_mount + ["/usr/bin/mount", "--bind", str(target), str(link)])
-    return {"workspace":str(workspace),"websites":len(wanted)}
+        account, target = domain_paths(domain, owner, entry.get("webroot"))
+        wanted[domain] = (account, target)
+    import fcntl
+    with pinned_directory(home) as home_fd:
+        if workspace_user == 'masspanel-admin' and os.fstat(home_fd).st_uid != 0:
+            fail("Administrator workspace must be owned by root.")
+        try: os.mkdir('websites', 0o755, dir_fd=home_fd)
+        except FileExistsError: pass
+        workspace_fd = os.open('websites', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=home_fd)
+        try:
+            metadata = os.fstat(workspace_fd)
+            if metadata.st_uid != 0 or metadata.st_mode & 0o022:
+                fail("Website workspace must be protected by root.")
+            fcntl.flock(workspace_fd, fcntl.LOCK_EX)
+            for name in os.listdir(workspace_fd):
+                if name in wanted: continue
+                metadata = os.stat(name, dir_fd=workspace_fd, follow_symlinks=False)
+                if stat.S_ISLNK(metadata.st_mode):
+                    os.unlink(name, dir_fd=workspace_fd)
+                elif stat.S_ISDIR(metadata.st_mode):
+                    target_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=workspace_fd)
+                    try:
+                        if mount_id(target_fd) != mount_id(workspace_fd):
+                            unmount_pinned_directory(target_fd)
+                    finally: os.close(target_fd)
+                    os.rmdir(name, dir_fd=workspace_fd)
+            for domain, (account, target) in wanted.items():
+                with pinned_directory(target) as source_fd:
+                    if os.fstat(source_fd).st_uid != account.pw_uid:
+                        fail("Website root ownership changed during synchronization.")
+                    try: os.mkdir(domain, 0o755, dir_fd=workspace_fd)
+                    except FileExistsError: pass
+                    target_fd = os.open(domain, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=workspace_fd)
+                    try:
+                        if mount_id(target_fd) != mount_id(workspace_fd):
+                            source_stat, target_stat = os.fstat(source_fd), os.fstat(target_fd)
+                            if (source_stat.st_dev, source_stat.st_ino) == (target_stat.st_dev, target_stat.st_ino): continue
+                            unmount_pinned_directory(target_fd)
+                            os.close(target_fd)
+                            target_fd = -1
+                            target_fd = os.open(domain, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=workspace_fd)
+                        metadata = os.fstat(target_fd)
+                        if metadata.st_uid != 0 or metadata.st_mode & 0o022:
+                            fail("Website mount target must be protected by root.")
+                        bind_pinned_directory(source_fd, target_fd)
+                    finally:
+                        if target_fd >= 0: os.close(target_fd)
+        finally: os.close(workspace_fd)
+    return {"workspace":str(home / "websites"),"websites":len(wanted)}
 
 
 def grommunio_query_rows(raw, object_key):
@@ -293,11 +389,23 @@ def domain_paths(domain, owner, webroot, require_exists=True):
     return account, root
 
 
+def tenant_file_operation(account, operation, **values):
+    # All mutations of client-controlled paths execute with client credentials.
+    # -I also prevents Python startup hooks/imports from a client working directory.
+    if account.pw_uid < 1000 or account.pw_dir != "/home/" + account.pw_name:
+        fail("A regular hosting account with a standard home is required.")
+    return run(["/usr/sbin/runuser", "-u", account.pw_name, "--", "/usr/bin/python3", "-I",
+                "/usr/local/libexec/tenant_files.py"],
+               json.dumps({"operation": operation, **values}), timeout=180)
+
+
+def tenant_relative(account, path):
+    try: return str(Path(path).relative_to(account.pw_dir))
+    except ValueError: fail("Hosting path is outside the account home.")
+
+
 def grant_panel_access(account, webroot):
-    domains_root = Path(account.pw_dir) / "domains"
-    run(["/usr/bin/setfacl", "-m", "u:masspanel:r-x", account.pw_dir])
-    run(["/usr/bin/setfacl", "-R", "-m", f"u:masspanel:rwx,u:{account.pw_name}:rwx,m:rwx", str(domains_root)])
-    run(["/usr/bin/find", str(domains_root), "-type", "d", "-exec", "/usr/bin/setfacl", "-d", "-m", f"u:masspanel:rwx,u:{account.pw_name}:rwx,m:rwx", "{}", "+"])
+    tenant_file_operation(account, "grant_access", path=tenant_relative(account, webroot))
 
 
 def write_domain_config(domain, webroot, ssl_mode="disabled", suspended=False, php_socket=None):
@@ -435,13 +543,8 @@ def cron_sync(payload):
     tasks = payload.get("tasks", [])
     if not isinstance(tasks, list) or len(tasks) > 100: fail("Invalid scheduled task set.")
     lines = ["SHELL=/bin/bash", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
-    log_dir = Path(account.pw_dir) / "logs"
-    log_dir.mkdir(mode=0o750, exist_ok=True)
-    os.chown(log_dir, account.pw_uid, account.pw_gid)
-    cron_log = log_dir / "cron.log"
-    if not cron_log.exists():
-        cron_log.touch(mode=0o640)
-        os.chown(cron_log, account.pw_uid, account.pw_gid)
+    cron_log = Path(account.pw_dir) / "logs" / "cron.log"
+    tenant_file_operation(account, "cron_log")
     for task in tasks:
         if not isinstance(task, dict): fail("Invalid scheduled task.")
         task_id = str(task.get("id", ""))
@@ -562,10 +665,10 @@ def php_config(payload):
     if enabled and not socket_path.exists(): fail("The PHP-FPM pool for this hosting account is unavailable.")
     ini = webroot / ".user.ini"
     if enabled:
-        atomic_write_text(ini, f"memory_limit={memory}M\nupload_max_filesize={upload}M\npost_max_size={upload}M\nmax_execution_time={execution}\n", 0o640)
-        os.chown(ini, account.pw_uid, account.pw_gid)
+        tenant_file_operation(account, "write", path=tenant_relative(account, ini),
+                              content=f"memory_limit={memory}M\nupload_max_filesize={upload}M\npost_max_size={upload}M\nmax_execution_time={execution}\n", mode=0o640)
     else:
-        ini.unlink(missing_ok=True)
+        tenant_file_operation(account, "remove", path=tenant_relative(account, ini))
     write_domain_config(domain, webroot, str(payload.get("ssl_mode", "disabled")), bool(payload.get("suspended")), str(socket_path) if enabled else None)
     return {"domain": domain, "enabled": enabled, "php_socket": str(socket_path) if enabled else ""}
 
@@ -1741,10 +1844,10 @@ def domain_delete(payload):
     owner = payload.get("owner")
     webroot = payload.get("webroot", "")
     if webroot:
-        _, root = domain_paths(domain, owner, webroot, require_exists=False)
+        account, root = domain_paths(domain, owner, webroot, require_exists=False)
         domain_dir = root.parent
         if root.exists():
-            run(["/usr/bin/rm", "-rf", str(domain_dir)])
+            tenant_file_operation(account, "remove", path=tenant_relative(account, domain_dir))
 
     conf = Path("/etc/nginx/sites-available") / ("masspanel-domain-" + domain + ".conf")
     enabled = Path("/etc/nginx/sites-enabled") / conf.name
@@ -1774,19 +1877,14 @@ def create_domain(payload):
     if not isinstance(domain, str) or not DOMAIN.fullmatch(domain): fail("Invalid domain name.")
     try: account = pwd.getpwnam(owner)
     except KeyError: fail("Website owner does not exist.")
-    Path(account.pw_dir).chmod(0o711)
     webroot = Path(account.pw_dir) / "domains" / domain / "public_html"
-    webroot.mkdir(mode=0o750, parents=True, exist_ok=False)
     page = "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Website ready</title></head><body><h1>Website ready</h1><p>" + domain + " is hosted by MassPanel.</p></body></html>\n"
-    index = webroot / "index.html"; index.write_text(page, encoding="utf-8")
-    for path in [webroot.parent.parent, webroot.parent, webroot, index]: os.chown(path, account.pw_uid, account.pw_gid)
-    webroot.parent.parent.chmod(0o755); webroot.parent.chmod(0o755); webroot.chmod(0o755); index.chmod(0o644)
+    tenant_file_operation(account, "create_website", path=domain, content=page)
     try:
         grant_panel_access(account, webroot)
         write_domain_config(domain, webroot, "disabled", False)
     except BaseException:
-        import shutil
-        shutil.rmtree(webroot.parent, ignore_errors=True)
+        tenant_file_operation(account, "remove", path=tenant_relative(account, webroot.parent))
         raise
     return {"domain": domain, "webroot": str(webroot)}
 
@@ -1855,10 +1953,10 @@ php_admin_value[upload_tmp_dir] = /home/{owner}/tmp
 php_admin_value[session.save_path] = /home/{owner}/tmp
 php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
 ''', encoding="utf-8")
-        tmp = Path(account.pw_dir) / "tmp"; tmp.mkdir(mode=0o700, exist_ok=True); os.chown(tmp, account.pw_uid, account.pw_gid)
+        tenant_file_operation(account, "mkdir", path="tmp", mode=0o700)
         run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], timeout=40)
         create_application_database(db_name, db_user, db_password, created_database)
-        index.unlink()
+        tenant_file_operation(account, "remove", path=tenant_relative(account, index))
     except BaseException:
         rollback_application_database(db_name, db_user, created_database)
         if pool_existed: pool.write_text(old_pool, encoding="utf-8")
@@ -1878,20 +1976,28 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
         return {"domain": domain, "version": version, "db_name": db_name, "db_user": db_user, "admin_user": admin_user, "ssl_mode": "self"}
     except BaseException:
         rollback_application_database(db_name, db_user, created_database)
-        for item in list(webroot.iterdir()):
-            if item.is_dir():
-                import shutil
-                shutil.rmtree(item)
-            else:
-                item.unlink(missing_ok=True)
-        index.write_text("MassPanel website ready.\n", encoding="utf-8")
-        os.chown(index, account.pw_uid, account.pw_gid)
-        if pool_existed:
-            pool.write_text(old_pool, encoding="utf-8")
-        else:
-            pool.unlink(missing_ok=True)
-        subprocess.run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], capture_output=True, timeout=40)
+        try:
+            tenant_file_operation(account, "reset_website", path=tenant_relative(account, webroot))
+        finally:
+            if pool_existed: pool.write_text(old_pool, encoding="utf-8")
+            else: pool.unlink(missing_ok=True)
+            subprocess.run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], capture_output=True, timeout=40)
         raise
+
+
+def adopt_legacy_nextcloud_parent(account):
+    # Older installers created this container as root before creating a
+    # client-owned child. Adopt only that exact, pinned, protected directory;
+    # never recurse, follow a link, or change an unrelated owner's directory.
+    try:
+        with pinned_directory(Path(account.pw_dir) / "nextcloud-data") as descriptor:
+            metadata = os.fstat(descriptor)
+            if metadata.st_uid == account.pw_uid: return
+            if metadata.st_uid != 0 or metadata.st_mode & 0o022:
+                fail("Nextcloud data container has unexpected ownership or permissions.")
+            os.fchown(descriptor, account.pw_uid, account.pw_gid)
+    except FileNotFoundError: pass
+    except OSError: fail("Unsafe Nextcloud data container.")
 
 
 def php_with_private_arguments(owner, script, arguments, timeout=300):
@@ -1945,10 +2051,10 @@ php_admin_value[upload_tmp_dir] = /home/{owner}/tmp
 php_admin_value[session.save_path] = /home/{owner}/tmp
 php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
 ''', encoding="utf-8")
-        tmp = Path(account.pw_dir) / "tmp"; tmp.mkdir(mode=0o700, exist_ok=True); os.chown(tmp, account.pw_uid, account.pw_gid)
+        tenant_file_operation(account, "mkdir", path="tmp", mode=0o700)
         run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], timeout=40)
         create_application_database(db_name, db_user, db_password, created_database)
-        index.unlink()
+        tenant_file_operation(account, "remove", path=tenant_relative(account, index))
         with tempfile.TemporaryDirectory(prefix="masspanel-app-") as temp_dir:
             temp = Path(temp_dir)
             archive = temp / "application.tar"
@@ -1962,8 +2068,9 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
             if slug == "nextcloud": command += ["--prefix", "nextcloud"]
             run(command, timeout=300)
         if slug == "nextcloud":
+            adopt_legacy_nextcloud_parent(account)
             data_dir = Path(account.pw_dir) / "nextcloud-data" / domain
-            data_dir.mkdir(mode=0o750, parents=True, exist_ok=False); os.chown(data_dir, account.pw_uid, account.pw_gid)
+            tenant_file_operation(account, "mkdir", path=tenant_relative(account, data_dir), mode=0o750, exclusive=True)
             occ = ["/usr/sbin/runuser", "-u", owner, "--", "/usr/bin/php", str(webroot / "occ")]
             php_with_private_arguments(owner, webroot / "occ", ["maintenance:install", "--database=mysql", "--database-host=localhost", "--database-name=" + db_name, "--database-user=" + db_user, "--database-pass=" + db_password, "--admin-user=" + admin_user, "--admin-pass=" + admin_password, "--data-dir=" + str(data_dir), "--no-interaction"], timeout=300)
             run(occ + ["config:system:set", "trusted_domains", "1", "--value=" + domain], timeout=60)
@@ -1985,14 +2092,12 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
         return {"domain":domain,"version":version,"db_name":db_name,"db_user":db_user,"admin_user":admin_user,"ssl_mode":"self"}
     except BaseException:
         rollback_application_database(db_name, db_user, created_database)
-        import shutil
-        for item in list(webroot.iterdir()):
-            if item.is_dir(): shutil.rmtree(item, ignore_errors=True)
-            else: item.unlink(missing_ok=True)
-        index.write_text("MassPanel website ready.\n", encoding="utf-8"); os.chown(index, account.pw_uid, account.pw_gid)
-        if pool_existed: pool.write_text(old_pool, encoding="utf-8")
-        else: pool.unlink(missing_ok=True)
-        subprocess.run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], capture_output=True, timeout=40)
+        try:
+            tenant_file_operation(account, "reset_website", path=tenant_relative(account, webroot))
+        finally:
+            if pool_existed: pool.write_text(old_pool, encoding="utf-8")
+            else: pool.unlink(missing_ok=True)
+            subprocess.run(["/usr/bin/systemctl", "reload", php_runtime()["service"]], capture_output=True, timeout=40)
         raise
 
 
@@ -2025,8 +2130,7 @@ def wordpress_sso_install(payload):
     if not wp_config.is_file() or wp_config.is_symlink(): fail("WordPress installation was not found.")
     plugin_dir = webroot / "wp-content" / "mu-plugins"
     if plugin_dir.exists() and (plugin_dir.is_symlink() or not plugin_dir.is_dir()): fail("Unsafe WordPress plugin path.")
-    plugin_dir.mkdir(mode=0o755, exist_ok=True)
-    os.chown(plugin_dir, account.pw_uid, account.pw_gid)
+    tenant_file_operation(account, "mkdir", path=tenant_relative(account, plugin_dir), mode=0o755)
     content = r'''<?php
 /*
 Plugin Name: MassPanel Secure Administrator Access
@@ -2058,18 +2162,7 @@ add_action('init', function () {
     exit;
 }, 0);
 '''
-    dir_fd = os.open(plugin_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    temp_name = ".masspanel-impersonation-" + secrets.token_hex(8)
-    try:
-        fd = os.open(temp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=dir_fd)
-        with os.fdopen(fd, "w", encoding="utf-8") as stream: stream.write(content)
-        os.chown(temp_name, account.pw_uid, account.pw_gid, dir_fd=dir_fd, follow_symlinks=False)
-        os.rename(temp_name, "masspanel-impersonation.php", src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
-    finally:
-        try: os.unlink(temp_name, dir_fd=dir_fd)
-        except FileNotFoundError: pass
-        os.close(dir_fd)
-    plugin_dir.chmod(0o755)
+    tenant_file_operation(account, "write", path=tenant_relative(account, plugin_dir / "masspanel-impersonation.php"), content=content)
     return {"domain": domain, "installed": True}
 
 

@@ -5,6 +5,14 @@ full Ubuntu/Debian/AlmaLinux/Rocky support yet.** Passing the tests below is
 necessary evidence, not certification that every feature or workload is safe.
 No production customer server was accessed during this assessment.
 
+## Follow-up: 2026.12.06.3-beta
+
+Hosting filesystem mutations now run as the client, and workspace bind mounts
+use pinned descriptors. Native symlink/mount-swap checks on Ubuntu and Debian,
+shared file access, application installation and WordPress recovery pass. The
+suite has 167 tests. [Evidence and limits](TENANT_FILESYSTEM_VALIDATION.md).
+Storage enforcement and the other commercial release gates remain open.
+
 ## Follow-up: 2026.12.06.2-beta
 
 The follow-up closes additional installer, application data-loss and backup
