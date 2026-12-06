@@ -3,6 +3,7 @@ import sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from account_security import Security
 from operations import Operations
+from analytics import Analytics
 from automation import Automation
 import hmac
 import hashlib
@@ -608,6 +609,7 @@ def init_db():
         _ensure_table(c)
         security.initialize(c)
         operations.initialize(c)
+        analytics.initialize(c)
         automation.initialize(c)
 
 
@@ -5022,6 +5024,8 @@ automation = Automation(_PanelContext())
 automation.register()
 operations = Operations(_PanelContext())
 operations.register()
+analytics = Analytics(_PanelContext())
+analytics.register()
 security = Security(_PanelContext())
 security.register()
 init_db()

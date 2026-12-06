@@ -120,3 +120,5 @@ Read [implementation status and remaining gates](docs/PUBLIC_RELEASE.md),
 Grommunio validation, selective client recovery and the remaining features are
 explicitly tracked there. Existing sessions require sign-in after upgrading to
 the server-side session registry. No pricing or licence terms change here.
+
+Server operators: [private analytics and post-quantum readiness](docs/ANALYTICS_AND_POST_QUANTUM.md).

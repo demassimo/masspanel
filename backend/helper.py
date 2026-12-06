@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from host_runtime import php_runtime
+from crypto_readiness import collect as crypto_readiness
 
 USERNAME = re.compile(r"^[a-z][a-z0-9_-]{2,31}$")
 DOMAIN = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
@@ -2379,6 +2380,7 @@ def main():
     elif operation == "cron_sync": result = cron_sync(payload)
     elif operation == "cron_run": result = cron_run(payload)
     elif operation == "backup_schedule_sync": result = backup_schedule_sync(payload)
+    elif operation == "crypto_readiness": result = crypto_readiness()
     elif operation == "service_list": result = service_list()
     elif operation == "service_action": result = service_action(payload)
     elif operation == "php_config": result = php_config(payload)

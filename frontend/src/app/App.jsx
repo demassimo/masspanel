@@ -8,6 +8,7 @@ import '../database-viewer.css';
 import '../tool-links.css';
 
 const pages = {
+  analytics: lazy(() => import('../pages/AnalyticsPage.jsx')),
   imports: lazy(() => import('../pages/ImportsPage.jsx')),
   account: lazy(() => import('../pages/AccountSecurityPage.jsx')),
   operations: lazy(() => import('../pages/OperationsPage.jsx')),
