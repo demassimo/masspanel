@@ -78,6 +78,9 @@ class Operations:
             failed = c.execute("SELECT COUNT(*) FROM backup_schedules WHERE enabled=1 AND last_status='failed'").fetchone()[0]
             if failed:
                 active['backup-failure'] = ('critical', f'{failed} backup schedule(s) failed')
+            for row in c.execute("SELECT name,status,next_run,detail FROM maintenance_jobs WHERE enabled=1"):
+                if row['status'] == 'failed' or (row['next_run'] and row['next_run'] < stamp - 1800) or (row['status'] == 'running' and row['next_run'] < stamp):
+                    active['maintenance:' + row['name']] = ('warning', 'Automatic ' + row['name'].replace('_', ' ') + ' needs attention. Review Automatic maintenance.')
             for key, (severity, summary) in active.items():
                 c.execute('INSERT INTO operational_alerts VALUES(?,?,?,?,?,NULL) ON CONFLICT(key) DO UPDATE SET severity=excluded.severity,summary=excluded.summary,first_seen=CASE WHEN resolved_at IS NOT NULL THEN excluded.first_seen ELSE first_seen END,last_seen=excluded.last_seen,resolved_at=NULL', (key, severity, summary, stamp, stamp))
             rows = c.execute('SELECT key FROM operational_alerts WHERE resolved_at IS NULL').fetchall()

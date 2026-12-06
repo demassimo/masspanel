@@ -98,3 +98,8 @@ own upstream update mechanisms and are not covered by these installer pins.
   Source: https://github.com/maxmind/MaxMind-DB-Reader-python
 - Country lookup databases are supplied by the administrator under their
   provider's terms. No GeoLite2, GeoIP2 or DB-IP production database is redistributed.
+- Optional DB-IP Country Lite data is licensed under CC BY 4.0. When a DB-IP
+  database is active, the atlas displays the provider attribution and licence
+  links alongside its results. Download and terms:
+  https://db-ip.com/db/download/ip-to-country-lite
+  Licence: https://creativecommons.org/licenses/by/4.0/

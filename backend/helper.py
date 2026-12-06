@@ -589,10 +589,37 @@ def backup_schedule_sync(payload):
         )
     path = Path("/etc/cron.d/masspanel-backups")
     if schedules:
+        # Cron redirects before Python starts; a missing/unwritable log prevents backups.
+        fd = os.open('/var/log/masspanel-backups.log', os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW, 0o640)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                fail('Backup log must be a regular file.')
+            os.fchown(fd, pwd.getpwnam('masspanel').pw_uid, grp.getgrnam('masspanel').gr_gid)
+            os.fchmod(fd, 0o640)
+        finally:
+            os.close(fd)
         atomic_write_text(path, "\n".join(lines) + "\n", 0o600)
     else:
         path.unlink(missing_ok=True)
     return {"schedule_count": len(schedules), "path": str(path)}
+
+
+def maintenance_certificates():
+    live = Path('/etc/letsencrypt/live')
+    managed = list(live.glob('*/fullchain.pem'))[:1000]
+    paths = managed + list(Path('/etc/masspanel/imported-tls').glob('*/fullchain.pem'))[:1000]
+    panel_cert = Path('/etc/masspanel/tls/masspanel.crt')
+    if panel_cert.exists():
+        paths.append(panel_cert)
+    checked = expiring = invalid = 0
+    for path in paths:
+        result = subprocess.run(['/usr/bin/openssl', 'x509', '-in', str(path), '-noout', '-checkend', '2592000'], capture_output=True, timeout=5)
+        validity = subprocess.run(['/usr/bin/openssl', 'x509', '-in', str(path), '-noout'], capture_output=True, timeout=5)
+        checked += 1
+        invalid += validity.returncode != 0
+        expiring += result.returncode != 0
+    renewal = subprocess.run(['/usr/bin/systemctl', 'is-active', 'certbot.timer'], capture_output=True, text=True, timeout=8)
+    return dict(checked=checked, expiring=expiring, invalid=invalid, managed=len(managed), renewal_active=renewal.stdout.strip() == 'active')
 
 
 def managed_services():
@@ -2398,6 +2425,7 @@ def main():
     elif operation == "cron_run": result = cron_run(payload)
     elif operation == "backup_schedule_sync": result = backup_schedule_sync(payload)
     elif operation == "crypto_readiness": result = crypto_readiness()
+    elif operation == "maintenance_certificates": result = maintenance_certificates()
     elif operation == "service_list": result = service_list()
     elif operation == "service_action": result = service_action(payload)
     elif operation == "php_config": result = php_config(payload)

@@ -3,6 +3,7 @@ import sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from account_security import Security
 from operations import Operations
+from maintenance import Maintenance
 from analytics import Analytics
 from automation import Automation
 import hmac
@@ -611,6 +612,7 @@ def init_db():
         operations.initialize(c)
         analytics.initialize(c)
         automation.initialize(c)
+        maintenance.initialize(c)
 
 
 def audit(action, target=None, outcome="success", actor=None):
@@ -5026,6 +5028,8 @@ operations = Operations(_PanelContext())
 operations.register()
 analytics = Analytics(_PanelContext())
 analytics.register()
+maintenance = Maintenance(_PanelContext())
+maintenance.register()
 security = Security(_PanelContext())
 security.register()
 init_db()

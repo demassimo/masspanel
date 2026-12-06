@@ -131,6 +131,10 @@ install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-operations.servic
 install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-operations.timer" /etc/systemd/system/masspanel-operations.timer
 systemctl daemon-reload
 systemctl enable --now masspanel-operations.timer
+install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-maintenance.service" /etc/systemd/system/masspanel-maintenance.service
+install -m 0644 -o root -g root "${STAGE_DIR}/deploy/masspanel-maintenance.timer" /etc/systemd/system/masspanel-maintenance.timer
+systemctl daemon-reload
+systemctl enable --now masspanel-maintenance.timer
 systemctl enable --now masspanel nginx
 systemctl restart nginx
 

@@ -6,6 +6,7 @@ import '../operations.css';
 export default function OperationsPage({ session }) {
   const [data, setData] = useState(null);
   const [alerts, setAlerts] = useState(null);
+  const [maintenance, setMaintenance] = useState(null);
   const [domains, setDomains] = useState([]);
   const [domain, setDomain] = useState('');
   const [diagnostics, setDiagnostics] = useState(null);
@@ -14,8 +15,18 @@ export default function OperationsPage({ session }) {
   useEffect(() => {
     api('/onboarding').then(setData).catch(e => setError(e.message));
     if (session.features?.mail !== false) api('/mail/domains').then(r => { setDomains(r.domains); setDomain(r.domains[0]?.domain || ''); }).catch(e => setError(e.message));
-    if (session.role === 'admin') api('/operations/alerts').then(setAlerts).catch(e => setError(e.message));
+    if (session.role === 'admin') {
+      api('/operations/alerts').then(setAlerts).catch(e => setError(e.message));
+      api('/maintenance').then(setMaintenance).catch(e => setError(e.message));
+    }
   }, [session.role, session.features?.mail]);
+  useEffect(() => {
+    if (session.role !== 'admin') return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') api('/maintenance').then(setMaintenance).catch(e => setError(e.message));
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [session.role]);
   async function run(path, body, setter) {
     setBusy(true); setError('');
     try { setter(await api(path, { method: 'POST', csrf: session.csrf, body: JSON.stringify(body) })); }
@@ -23,6 +34,18 @@ export default function OperationsPage({ session }) {
   }
   return <section className="operations-page"><header><h1>Getting started</h1><p>Set up your first site, check your email configuration and keep track of what needs attention.</p></header>
     {error ? <p role="alert" className="form-error">{error}</p> : null}
+    {session.role === 'admin' ? <article className="ops-card"><h2>Automatic maintenance</h2>
+      <p>MassPanel handles routine work in the background. Due jobs start within five minutes. Pausing website backup setup leaves existing schedules running; change those in Backups.</p>
+      {!maintenance ? <p>Loading maintenance status…</p> : maintenance.jobs.map(job => <div className="ops-row" key={job.name}>
+        <div><strong>{job.label}</strong><p>{job.detail || 'Ready for its first automatic run.'}</p>
+          <small>Last run: {job.last_run ? new Date(job.last_run * 1000).toLocaleString() : 'Not yet'} · Next: {!job.enabled ? 'Paused' : job.next_run ? new Date(job.next_run * 1000).toLocaleString() : 'Queued'}</small></div>
+        <div className="ops-actions"><span className="ops-tag">{!job.enabled ? 'paused' : job.status}</span>
+          <button disabled={busy || job.status === 'running'} onClick={() => run(`/maintenance/${job.name}`, { action: job.enabled ? 'pause' : 'resume' }, setMaintenance)}>{job.enabled ? 'Pause' : 'Resume'}</button>
+          <button disabled={busy || !job.enabled || job.status === 'running'} onClick={() => run(`/maintenance/${job.name}`, { action: 'run' }, setMaintenance)}>Queue now</button>
+        </div></div>)}
+      <p>{maintenance?.backup_scope}</p>
+      <p>Certificate renewal uses Certbot where configured. Destructive cleanup, restores and application upgrades require an administrator.</p>
+    </article> : null}
     <article className="ops-card"><h2>Your setup checklist</h2>
       <div className="ops-row"><div><strong>Protect your account</strong><p>{data?.mfa_enabled ? 'Two-factor authentication is enabled.' : 'Add an authenticator and save recovery codes.'}</p></div><button onClick={() => navigate('account')}>Account security</button></div>
       {!data ? <p>Loading your setup…</p> : !data.domains.length ? <div><p>No websites yet. Start by adding your domain.</p><button className="primary" onClick={() => navigate('websites')}>Add your first website</button></div> : data.domains.map(site => <div key={site.domain}><h3>{site.domain}</h3>{site.steps.map(step => <div className="ops-row" key={step.label}><span>{step.done ? '✓' : '○'} {step.label}</span><button onClick={() => navigate(step.page)}>{step.done ? 'Review' : 'Set up'}</button></div>)}</div>)}
