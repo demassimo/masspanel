@@ -3,6 +3,7 @@ import json
 import time
 from pathlib import Path
 from flask import jsonify, request
+from analytics_atlas import Atlas
 
 RETENTION = 7 * 86400
 FIELDS = ('cpu_percent', 'memory_percent', 'swap_percent', 'disk_percent', 'load1', 'rx_bytes_sec', 'tx_bytes_sec')
@@ -42,8 +43,10 @@ def rates(current, previous):
 class Analytics:
     def __init__(self, panel):
         self.p = panel
+        self.atlas = Atlas(panel)
 
     def initialize(self, c):
+        c.execute('CREATE INDEX IF NOT EXISTS audit_created_at_idx ON audit(created_at DESC)')
         c.execute('CREATE TABLE IF NOT EXISTS host_samples(stamp INTEGER PRIMARY KEY, ' +
                   ','.join(field + ' REAL' for field in FIELDS) + ')')
 
@@ -76,6 +79,7 @@ class Analytics:
             self.collect_crypto()
 
     def register(self):
+        self.atlas.register()
         p = self.p
         @p.app.get('/api/analytics')
         @p.require_auth

@@ -82,3 +82,19 @@ bytes, not an independent upstream signature. Archives are extracted as the
 client, with unsafe paths/types rejected; internal file symlinks are materialized
 as regular files. App updates initiated inside those applications retain their
 own upstream update mechanisms and are not covered by these installer pins.
+
+## Activity atlas
+
+- Natural Earth Admin-0 countries (1:110m), repository tag `v5.1.2`,
+  `geojson/ne_110m_admin_0_countries.geojson`: public-domain cartographic data.
+  `frontend/src/data/world-countries.json` derives compact equirectangular SVG
+  paths and country names/codes from it, excluding Antarctica. Source:
+  https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2
+  Input SHA-256: `6866c877d39cba9c357620878839b336d569f8c662d3cfab4cb1dbe2d39c977f`.
+  Rebuild with `tools/build-atlas-map.py` and the original GeoJSON.
+  Terms: https://www.naturalearthdata.com/about/terms-of-use/
+- MaxMind DB Python reader `maxminddb` 3.3.0: Apache-2.0, installed from the pinned
+  Python requirements. Licence text: `third_party/licenses/Apache-2.0.txt`.
+  Source: https://github.com/maxmind/MaxMind-DB-Reader-python
+- Country lookup databases are supplied by the administrator under their
+  provider's terms. No GeoLite2, GeoIP2 or DB-IP production database is redistributed.
