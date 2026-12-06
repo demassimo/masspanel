@@ -56,7 +56,7 @@ were replaced with the previously documented private lab DNS/CA fixtures.
 
 | Check | Result and boundary |
 | --- | --- |
-| Python regression suite | 130 tests pass, including real OpenSSL signature verification, changed artifact/source rejection, password transport, quotas and backup failure behavior |
+| Python regression suite | 131 tests pass, including real OpenSSL signature verification, changed artifact/source rejection, password transport, quotas and backup failure behavior |
 | Python advisory scan | No known advisories returned for the pinned requirements or installed lab runtime at assessment time; not a whole-OS security audit |
 | Frontend | Production build passes; npm audit reports zero vulnerabilities at assessment time |
 | Native mailbox quota | Original password authenticates; IMAP APPEND reaches `OVERQUOTA`; removing the limit permits APPEND again. SMTP send/receive threshold behavior needs broader acceptance |

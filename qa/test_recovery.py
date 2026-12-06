@@ -25,6 +25,12 @@ class RecoveryTests(unittest.TestCase):
         with patch.object(recovery,'command',side_effect=command):
             self.assertEqual(recovery.active_writers(),['grommunio-admin-api.socket','grommunio-admin-api.service'])
 
+    def test_missing_panel_database_is_rejected_even_when_state_directory_exists(self):
+        with patch.object(recovery,'Path') as path:
+            path.return_value.exists.return_value=True
+            path.return_value.is_file.return_value=False
+            with self.assertRaisesRegex(ValueError,'masspanel.db'):recovery.paths()
+
     def test_backup_requires_maintenance_window(self):
         with patch.object(recovery, 'paths', return_value=['/home']), patch.object(recovery, 'restic') as command:
             with self.assertRaises(ValueError): recovery.backup({'repository': '/srv/backups'})

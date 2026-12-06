@@ -73,6 +73,8 @@ def active_writers():
 
 def paths():
     missing = [path for path in REQUIRED if not Path(path).exists()]
+    if not Path('/var/lib/masspanel/masspanel.db').is_file():
+        missing.append('/var/lib/masspanel/masspanel.db')
     if missing:
         raise ValueError('Incomplete full-hosting installation: ' + ', '.join(missing))
     return list(REQUIRED) + [path for path in OPTIONAL if Path(path).exists()]
