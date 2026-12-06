@@ -60,3 +60,16 @@ class ApplicationSecretTests(unittest.TestCase):
         args,kwargs=run.call_args
         self.assertNotIn(secret,' '.join(args[0]))
         self.assertIn(secret,args[1])
+
+
+class AccountPasswordSafetyTests(unittest.TestCase):
+    def test_control_characters_rejected_before_account_creation(self):
+        for bad in ('safe-looking\nextra-record', 'safe-looking\rsecret', 'safe-looking\x00secret'):
+            with patch.object(h.pwd,'getpwnam',side_effect=KeyError),patch.object(h,'run') as run:
+                with self.assertRaises(SystemExit):h.create_user({'username':'alice','password':bad})
+                run.assert_not_called()
+
+    def test_control_characters_rejected_before_password_change(self):
+        with patch.object(h.pwd,'getpwnam'),patch.object(h,'run') as run:
+            with self.assertRaises(SystemExit):h.mutate({'username':'alice','password':'safe-looking\nextra-record'},'password')
+            run.assert_not_called()

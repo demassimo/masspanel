@@ -19,7 +19,8 @@ No production customer server was accessed during this assessment.
 - Mailbox passwords use the native CLI's private stdin input. WordPress database
   passwords use its prompt input. Nextcloud/Joomla install arguments enter PHP
   through stdin instead of the operating system command line. Newline mailbox
-  passwords are rejected before mutation.
+  passwords are rejected before mutation. Linux account passwords also reject
+  control characters before invoking the account tools.
 - FileBrowser Quantum is pinned to 2.1.0-stable, addressing the upstream scope/
   symlink vulnerabilities affecting the previously bundled version. It runs as
   the unprivileged panel account, uses a private Unix socket, and has writable
@@ -55,7 +56,7 @@ were replaced with the previously documented private lab DNS/CA fixtures.
 
 | Check | Result and boundary |
 | --- | --- |
-| Python regression suite | 128 tests pass, including real OpenSSL signature verification, changed artifact/source rejection, password transport, quotas and backup failure behavior |
+| Python regression suite | 130 tests pass, including real OpenSSL signature verification, changed artifact/source rejection, password transport, quotas and backup failure behavior |
 | Python advisory scan | No known advisories returned for the pinned requirements or installed lab runtime at assessment time; not a whole-OS security audit |
 | Frontend | Production build passes; npm audit reports zero vulnerabilities at assessment time |
 | Native mailbox quota | Original password authenticates; IMAP APPEND reaches `OVERQUOTA`; removing the limit permits APPEND again. SMTP send/receive threshold behavior needs broader acceptance |

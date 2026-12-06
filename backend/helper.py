@@ -1697,7 +1697,7 @@ def create_user(payload):
     display = payload.get("display_name", "")
     if not isinstance(display, str) or len(display) > 80 or any(ch in display for ch in ":\n\r"): fail("Invalid display name.")
     password = payload.get("password", "")
-    if not isinstance(password, str) or len(password) < 12 or len(password) > 256: fail("Password must contain 12-256 characters.")
+    if not isinstance(password, str) or not 12 <= len(password) <= 256 or any(c in password for c in "\r\n\x00"): fail("Password must contain 12-256 characters without line breaks.")
     run(["/usr/sbin/useradd", "--create-home", "--shell", shell, "--comment", display, "--", username])
     try: run(["/usr/sbin/chpasswd"], f"{username}:{password}\n")
     except SystemExit:
@@ -1714,7 +1714,7 @@ def mutate(payload, operation):
     elif operation == "unlock": run(["/usr/sbin/usermod", "--unlock", "--", username])
     elif operation == "password":
         password = payload.get("password", "")
-        if not isinstance(password, str) or len(password) < 12 or len(password) > 256: fail("Password must contain 12-256 characters.")
+        if not isinstance(password, str) or not 12 <= len(password) <= 256 or any(c in password for c in "\r\n\x00"): fail("Password must contain 12-256 characters without line breaks.")
         run(["/usr/sbin/chpasswd"], f"{username}:{password}\n")
     return {"username": username}
 
