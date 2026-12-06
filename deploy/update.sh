@@ -27,6 +27,7 @@ install -m 0644 -o root -g root "${stage}/installer/download.py" "${stage}/insta
 install -d -m 0755 -o root -g root /usr/local/libexec/masspanel-artifacts/artifacts
 install -m 0644 -o root -g root "${stage}/installer/artifacts/adminneo-5.7.0.zip" /usr/local/libexec/masspanel-artifacts/artifacts/
 install -m 0644 -o root -g root "${stage}/backend/app_archive.py" /usr/local/libexec/app_archive.py
+install -m 0644 -o root -g root "${stage}/backend/tenant_files.py" /usr/local/libexec/tenant_files.py
 install -m 0755 -o root -g root "$stage/backend/helper.py" /usr/local/libexec/masspanel-helper
 if test -f "$stage/deploy/system-mail-sorter.py"; then
   install -m 0755 -o root -g root "$stage/deploy/system-mail-sorter.py" /usr/local/libexec/masspanel-system-mail-sorter
