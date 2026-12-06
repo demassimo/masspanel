@@ -83,3 +83,36 @@ class RecoveryTests(unittest.TestCase):
             (root / 'website.tar.gz').write_bytes(b'changed')
             with self.assertRaises(SystemExit): helper.wordpress_restore(['wp'], 'alice', 'example.com', Path(directory), 'a' * 32)
             command.assert_not_called()
+
+    def test_termination_signal_runs_cleanup_and_restores_original_handler(self):
+        import os
+        import signal
+        before=signal.getsignal(signal.SIGTERM)
+        calls=[]
+        def command(args,**kwargs):
+            calls.append(args)
+            if args[0]=='mariadb-dump':os.kill(os.getpid(),signal.SIGTERM)
+        with tempfile.TemporaryDirectory() as folder, patch.object(recovery,'STATE',Path(folder)),patch.object(recovery,'paths',return_value=['/home']),patch.object(recovery,'active_writers',return_value=['nginx.service']),patch.object(recovery,'restic'),patch.object(recovery,'command',side_effect=command):
+            with self.assertRaises(InterruptedError), recovery.termination_handlers():
+                recovery.backup({'repository':'/srv/backups'},True)
+            self.assertEqual(calls[-1],['systemctl','start','nginx.service'])
+            self.assertTrue((Path(folder)/'current/services.json').exists())
+        self.assertEqual(signal.getsignal(signal.SIGTERM),before)
+
+    def test_resume_services_uses_only_validated_journal_and_keeps_evidence(self):
+        with tempfile.TemporaryDirectory() as folder,patch.object(recovery,'STATE',Path(folder)),patch.object(recovery,'private_file'),patch.object(recovery,'command') as command:
+            journal=Path(folder)/'current/services.json';journal.parent.mkdir()
+            journal.write_text(json.dumps(['masspanel-operations.timer','grommunio-admin-api.socket','nginx.service']))
+            result=recovery.resume_services()
+            self.assertFalse(result['backup_completed']);self.assertTrue(journal.exists())
+            self.assertEqual(command.call_args_list[0].args[0],['systemctl','start','nginx.service'])
+            command.reset_mock();journal.write_text(json.dumps(['nginx.service','ssh.service']))
+            with self.assertRaises(ValueError):recovery.resume_services()
+            command.assert_not_called()
+
+    def test_restart_failure_attempts_remaining_units(self):
+        def command(args,**kwargs):
+            if args[-1]=='nginx.service':raise subprocess.CalledProcessError(1,args)
+        with patch.object(recovery,'command',side_effect=command) as calls:
+            self.assertEqual(recovery.restart_units(['masspanel.service','nginx.service']),['nginx.service'])
+            self.assertEqual(calls.call_count,2)

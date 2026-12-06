@@ -7,11 +7,13 @@ snapshots. The root-only config supplies the repository and password-file path.
 """
 import argparse
 import fcntl
+import contextlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import sqlite3
 import stat
 import subprocess
@@ -80,6 +82,46 @@ def paths():
     return list(REQUIRED) + [path for path in OPTIONAL if Path(path).exists()]
 
 
+@contextlib.contextmanager
+def termination_handlers(ignore=False):
+    def interrupted(number, frame):
+        raise InterruptedError('Recovery interrupted by signal '+str(number))
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    previous = {number: signal.getsignal(number) for number in signals}
+    try:
+        for number in signals:
+            signal.signal(number, signal.SIG_IGN if ignore else interrupted)
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+
+
+def restart_units(units):
+    failures = []
+    # A second Ctrl-C/TERM must not interrupt restoring the paused services.
+    with termination_handlers(ignore=True):
+        for unit in reversed(units):
+            try: command(['systemctl', 'start', unit], timeout=120)
+            except Exception: failures.append(unit)
+    return failures
+
+
+def resume_services():
+    journal = STATE/'current/services.json'
+    private_file(journal)
+    units = json.loads(journal.read_text())
+    def allowed(unit):
+        return isinstance(unit,str) and (SERVICE.fullmatch(unit) or
+            re.fullmatch(r'masspanel[-a-z0-9]*\.timer',unit) or
+            re.fullmatch(r'(?:masspanel|grommunio|gromox)[-a-z0-9]*\.socket',unit))
+    if not isinstance(units,list) or len(units)>200 or not all(allowed(unit) for unit in units) or len(set(units))!=len(units):
+        raise ValueError('Invalid recovery service journal; no service changes made.')
+    failures = restart_units(units)
+    if failures: raise RuntimeError('Services need manual restart: '+', '.join(failures))
+    return {'services_resumed':units, 'backup_completed':False, 'partial_work_retained':True}
+
+
 def backup(config, maintenance=False):
     included = paths()
     repository = config['repository']
@@ -123,11 +165,7 @@ def backup(config, maintenance=False):
             raise ValueError('No completed restic snapshot was reported.')
         completed = True
     finally:
-        for unit in reversed(stopped):
-            try:
-                command(['systemctl', 'start', unit], timeout=120)
-            except Exception:
-                restart_failures.append(unit)
+        restart_failures = restart_units(stopped)
         if completed:
             shutil.rmtree(work)
         if restart_failures:
@@ -154,21 +192,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, default=CONFIG)
     sub = parser.add_subparsers(dest='action', required=True)
-    sub.add_parser('plan'); sub.add_parser('init'); sub.add_parser('check'); sub.add_parser('snapshots')
+    sub.add_parser('plan'); sub.add_parser('init'); sub.add_parser('check'); sub.add_parser('snapshots'); sub.add_parser('resume-services')
     create = sub.add_parser('backup'); create.add_argument('--maintenance-window', action='store_true')
     restore = sub.add_parser('restore-stage'); restore.add_argument('snapshot'); restore.add_argument('target')
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise SystemExit('Recovery requires root.')
     os.umask(0o077)
-    config = load_config(args.config)
+    config = None if args.action == 'resume-services' else load_config(args.config)
     STATE.mkdir(mode=0o700, exist_ok=True)
     with (STATE / 'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if args.action == 'plan':
+        if args.action == 'resume-services':
+            print(json.dumps(resume_services()))
+        elif args.action == 'plan':
             print(json.dumps({'paths': paths(), 'pause_services': active_writers(), 'coverage': 'full-server', 'per_client_restore': 'manual', 'changes': False}, indent=2))
         elif args.action == 'backup':
-            print(json.dumps(backup(config, args.maintenance_window)))
+            with termination_handlers():
+                print(json.dumps(backup(config, args.maintenance_window)))
         elif args.action == 'restore-stage':
             print(json.dumps(restore_stage(config, args.snapshot, args.target)))
         elif args.action == 'check':

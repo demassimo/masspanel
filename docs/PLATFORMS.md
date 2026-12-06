@@ -7,10 +7,10 @@ A web-only installation does not meet this release requirement.
 
 | Target (x86-64) | Native PHP profile | Current status |
 | --- | --- | --- |
-| Ubuntu 24.04 LTS | 8.3 | Native component installation/mail passed; public engine and recovery acceptance still required |
+| Ubuntu 24.04 LTS | 8.3 | Beta: native installation, mail, applications, recovery and signed-update tests passed; public acceptance remains open |
 | Ubuntu 22.04 LTS | 8.1 | Plan, checks and installer tests; full installation blocked |
 | Debian 12 | 8.2 | Plan, checks and installer tests; full installation blocked |
-| Debian 13 | 8.4 | Plan, checks and installer tests; full installation blocked |
+| Debian 13 | 8.4 | Beta: clean full installer, reboot, hosting/mail, separate-host recovery and signed-update/rollback acceptance passed with private lab DNS/CA |
 | AlmaLinux 9 | Distribution PHP / Python 3.11 | Plan, checks and installer tests; full installation blocked |
 | Rocky Linux 9 | Distribution PHP / Python 3.11 | Plan, checks and installer tests; full installation blocked |
 
@@ -21,8 +21,9 @@ not a promise that every current application supports those PHP versions.
 
 `installer/platforms.json` is the target catalog. `platforms.py` maps package
 names, web users, PHP pool paths, DNS paths and service names. Candidate metadata
-is planning information; the old provisioning scripts have not yet been ported
-to consume every profile. Setting the catalog status to `beta` alone is not a
+is planning information. Debian-family PHP packages, pool paths, CLI tests, tool
+sockets and service controls now use the native PHP profile. RPM provisioning
+has not yet been ported to consume its profile. Setting the catalog status to `beta` alone is not a
 valid port and must not be used as a workaround.
 
 ## Evidence collected for this installer change
@@ -56,9 +57,12 @@ makes that distinction explicit. No existing customer server is a test target.
    account creation; authenticated submission, receipt, IMAP and webmail;
    rejection of unauthorized relay; certificate issuance and renewal; updater
    rollback; complete mail/SQL/file backup and restore to a second clean VM.
-5. Publish exact release artifacts, verified checksums/signatures, component
-   versions, source notices and the acceptance results. Only then promote a
-   candidate and advertise it as a supported full-stack platform.
+5. Promote a target only to **beta** after its native installation, isolation,
+   mail, recovery and updater checks pass. Lab DNS and a private CA may support
+   beta acceptance if disclosed. Public commercial support additionally requires
+   actual public DNS/ACME/mail acceptance, published signed artifacts, reconciled
+   runtime source, capacity limits and release operations; see
+   [commercial release gates](COMMERCIAL_READINESS.md).
 
 Reference material: [Grommunio integration documentation](https://docs.grommunio.com/admin/manual_core/),
 [Ubuntu PHP packages](https://packages.ubuntu.com/search?keywords=php-fpm),
@@ -67,3 +71,5 @@ These describe upstream components; they are not a MassPanel support certificati
 
 Native Ubuntu results and package versions: [6 December validation](NATIVE_MAIL_VALIDATION.md).
 Illustrated guides: [installation and operations manuals](manuals/README.md).
+
+Debian 13 evidence: [hosting and recovery validation](HOSTING_READINESS_VALIDATION.md).

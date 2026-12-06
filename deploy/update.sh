@@ -12,16 +12,21 @@ test -f "$stage/backend/license_public.pem"
 /opt/masspanel/venv/bin/pip install --disable-pip-version-check --no-cache-dir -r "$stage/backend/requirements.txt"
 if test -f "$stage/deploy/write-runtime-lock.py"; then
   install -m 0755 -o root -g root "$stage/deploy/write-runtime-lock.py" /usr/local/libexec/masspanel-write-runtime-lock
-  /usr/local/libexec/masspanel-write-runtime-lock
 fi
 install -m 0640 -o root -g masspanel "$stage/backend/app.py" /opt/masspanel/backend/app.py
-for module in account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
+for module in host_runtime.py account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
   install -m 0640 -o root -g masspanel "$stage/backend/$module" "/opt/masspanel/backend/$module"
 done
 install -m 0640 -o root -g masspanel "$stage/backend/helper.py" /opt/masspanel/backend/helper.py
 install -m 0750 -o root -g masspanel "$stage/backend/scheduled_backup.py" /opt/masspanel/backend/scheduled_backup.py
 install -m 0644 -o root -g masspanel "$stage/backend/license_public.pem" /opt/masspanel/backend/license_public.pem
 install -m 0640 -o root -g masspanel "$stage/backend/requirements.txt" /opt/masspanel/backend/requirements.txt
+install -m 0644 -o root -g root "${stage}/backend/host_runtime.py" /usr/local/libexec/host_runtime.py
+install -d -m 0755 -o root -g root /usr/local/libexec/masspanel-artifacts
+install -m 0644 -o root -g root "${stage}/installer/download.py" "${stage}/installer/artifacts.json" /usr/local/libexec/masspanel-artifacts/
+install -d -m 0755 -o root -g root /usr/local/libexec/masspanel-artifacts/artifacts
+install -m 0644 -o root -g root "${stage}/installer/artifacts/adminneo-5.7.0.zip" /usr/local/libexec/masspanel-artifacts/artifacts/
+install -m 0644 -o root -g root "${stage}/backend/app_archive.py" /usr/local/libexec/app_archive.py
 install -m 0755 -o root -g root "$stage/backend/helper.py" /usr/local/libexec/masspanel-helper
 if test -f "$stage/deploy/system-mail-sorter.py"; then
   install -m 0755 -o root -g root "$stage/deploy/system-mail-sorter.py" /usr/local/libexec/masspanel-system-mail-sorter
@@ -100,3 +105,5 @@ systemctl enable --now masspanel-operations.timer
 install -m 0755 -o root -g root "$stage/tools/recovery.py" /usr/local/sbin/masspanel-recovery
 
 MASSPANEL_STAGE_DIR="$stage" bash "$stage/deploy/install-filebrowser.sh"
+
+/usr/local/libexec/masspanel-write-runtime-lock

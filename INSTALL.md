@@ -1,7 +1,7 @@
 # Install MassPanel
 
 MassPanel remains a public beta. The executable full-stack installer currently
-accepts **clean Ubuntu 24.04 x86-64 servers**. Ubuntu 22.04, Debian 12/13,
+accepts **clean Ubuntu 24.04 or Debian 13 x86-64 servers**. Ubuntu 22.04, Debian 12,
 AlmaLinux 9 and Rocky Linux 9 have explicit planning profiles and container
 checks, but installation is intentionally blocked until their **complete hosting
 and Grommunio stack** is validated. See [platform status](docs/PLATFORMS.md).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configure a new, local Ubuntu Grommunio installation without replacing existing mail data.
+"""Configure a new, local Debian-family Grommunio installation without replacing existing mail data.
 
 Uses the upstream native installation model. Packages alone are not a working
 mail system. The outer installer still requires public certificates and health
@@ -19,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 import time
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'backend'))
+from host_runtime import php_runtime
 
 STATE = Path('/var/lib/masspanel-installer/grommunio-bootstrap.json')
 SECRET = Path('/etc/masspanel/grommunio-database.json')
@@ -27,7 +29,10 @@ CERT = '/etc/grommunio-common/ssl/server-bundle.pem'
 KEY = '/etc/grommunio-common/ssl/server.key'
 SERVICES = ('gromox-event', 'gromox-istore', 'gromox-midb', 'gromox-zcore',
             'gromox-http', 'gromox-imap', 'gromox-pop3', 'gromox-delivery-queue',
-            'gromox-delivery', 'grommunio-admin-api', 'redis-server', 'php8.3-fpm')
+            'gromox-delivery', 'grommunio-admin-api', 'redis-server')
+
+def runtime_services():
+    return (*SERVICES, php_runtime()['service'])
 
 
 def hostname(value):
@@ -54,7 +59,7 @@ def wait_ready(host):
     deadline = time.monotonic()+40
     while True:
         try:
-            require_services((*SERVICES, 'postfix', 'saslauthd', 'rspamd'))
+            require_services((*runtime_services(), 'postfix', 'saslauthd', 'rspamd'))
             for port in (10443, 993, 995, 465):
                 with socket.create_connection(('127.0.0.1', port), timeout=3) as plain:
                     with context.wrap_socket(plain, server_hostname=host):
@@ -152,7 +157,7 @@ def managed_state(host):
             raise RuntimeError('Existing mail database configuration requires an explicit migration.')
     backup = Path(tempfile.mkdtemp(prefix='grommunio-', dir='/var/backups/masspanel'))
     backup.chmod(0o700)
-    for path in ('/etc/gromox', '/etc/grommunio-admin-api', '/etc/nginx', '/etc/postfix', '/etc/php/8.3/fpm/pool.d'):
+    for path in ('/etc/gromox', '/etc/grommunio-admin-api', '/etc/nginx', '/etc/postfix', php_runtime()['pool_dir']):
         if Path(path).exists():
             shutil.copytree(path, backup/path.lstrip('/'), symlinks=True)
     state = {'schema': 1, 'hostname': host, 'phase': 'prepared', 'backup': str(backup)}
@@ -207,11 +212,11 @@ outgoing_smtp_url = smtp://localhost:25
         if protocol != 'http':
             content += f'{protocol}_force_tls=true\n'
         write(gromox/(protocol+'.cfg'), content, group='gromoxcf')
-    # Gromox upstream defaults use /run/php-fpm, whereas Ubuntu uses /run/php.
+    # Gromox upstream defaults use /run/php-fpm, whereas Debian-family packages use /run/php.
     write(gromox/'fastcgi.txt', '\n'.join(
         f'* /{uri} /usr/share/grommunio-{component} php {index} | /run/php/php-grommunio-{component}-fpm.sock'
         for uri, component, index in (('web','web','index.php'), ('sync','sync','index.php'), ('dav','dav','server.php')))+'\n', group='gromoxcf')
-    for pool in Path('/etc/php/8.3/fpm/pool.d').glob('*grom*.conf'):
+    for pool in Path(php_runtime()['pool_dir']).glob('*grom*.conf'):
         content = pool.read_text()
         content = re.sub(r'(?m)^listen.mode\s*=.*$', 'listen.mode = 0660', content)
         content = re.sub(r'(?m)^listen.group\s*=.*$', 'listen.group = www-data', content)
@@ -306,7 +311,7 @@ def main():
             # A rerun must never replace mailbox credentials, public certificates,
             # live virtual hosts or administrator configuration.
             run(['nginx', '-t'])
-            require_services((*SERVICES, 'postfix', 'saslauthd', 'rspamd'))
+            require_services((*runtime_services(), 'postfix', 'saslauthd', 'rspamd'))
             run(['grommunio-admin', 'domain', 'query'], stdout=subprocess.DEVNULL)
             print('Existing managed mail bootstrap verified; configuration preserved.')
             return
@@ -317,10 +322,10 @@ def main():
             configure_tls(host)
             configure_nginx(host)
             configure_postfix(host, password)
-            run(['php-fpm8.3', '-t'])
+            run([php_runtime()['binary'], '-t'])
             run(['nginx', '-t'])
-            run(['systemctl', 'enable', *SERVICES, 'rspamd'])
-            run(['systemctl', 'restart', *SERVICES, 'rspamd'])
+            run(['systemctl', 'enable', *runtime_services(), 'rspamd'])
+            run(['systemctl', 'restart', *runtime_services(), 'rspamd'])
             run(['bash', str(Path(__file__).with_name('configure-gromox-smtp-auth.sh'))])
             run(['systemctl', 'reload-or-restart', 'nginx'])
             time.sleep(2)

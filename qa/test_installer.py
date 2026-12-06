@@ -31,6 +31,7 @@ VALID={'panel_host':'panel.example.com','mail_host':'mail.example.com','admin_us
        'panel_name':'Example Hosting','public_ip':'8.8.8.8'}
 
 
+@patch('host_runtime.platform.freedesktop_os_release', new=lambda: {'ID':'ubuntu','VERSION_ID':'24.04'})
 class FinalHealthTests(unittest.TestCase):
     def test_one_failed_mail_service_blocks_completion_even_when_panel_is_active(self):
         import subprocess
@@ -56,7 +57,7 @@ class PlatformTests(unittest.TestCase):
                 p=platforms.platform_for({'ID':distro,'VERSION_ID':version},'x86_64')
                 self.assertEqual(p['php'],php)
                 plan=platforms.installation_plan(p)
-                self.assertEqual(plan['install_enabled'],distro=='ubuntu' and version=='24.04')
+                self.assertEqual(plan['install_enabled'],(distro,version) in {('ubuntu','24.04'),('debian','13')})
                 self.assertIn('mariadb-server',p['packages'])
                 self.assertEqual(p['runtime']['web_user'],'nginx' if p['family']=='rpm' else 'www-data')
 
@@ -304,6 +305,7 @@ class JournalTests(unittest.TestCase):
 
 if __name__=='__main__':unittest.main()
 
+@patch('host_runtime.platform.freedesktop_os_release', new=lambda: {'ID':'ubuntu','VERSION_ID':'24.04'})
 class AutomaticSetupTests(unittest.TestCase):
     def test_all_stages_run_and_success_marker_requires_final_health(self):
         for fail_step in (None, 'security', 'certificates', 'health'):

@@ -14,10 +14,10 @@ body:
     validations:
       required: true
   - type: input
-    id: ubuntu
+    id: operating_system
     attributes:
-      label: Ubuntu version
-      placeholder: Ubuntu 24.04 LTS
+      label: Operating system and version
+      placeholder: Ubuntu 24.04 LTS or Debian 13
     validations:
       required: true
   - type: textarea

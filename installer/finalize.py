@@ -9,6 +9,8 @@ import sys
 import urllib.request
 from pathlib import Path
 from mail_health import check_mail
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'backend'))
+from host_runtime import php_runtime
 
 
 def run(command, **kwargs):
@@ -48,7 +50,7 @@ def health():
     for service in ('masspanel','nginx','mariadb','named','postfix','saslauthd',
                     'grommunio-admin-api','gromox-http','gromox-imap','gromox-pop3',
                     'gromox-zcore','gromox-midb','gromox-istore','gromox-event',
-                    'gromox-delivery','gromox-delivery-queue','php8.3-fpm','rspamd',
+                    'gromox-delivery','gromox-delivery-queue',php_runtime()['service'],'rspamd',
                     'redis-server','masspanel-filebrowser','clamav-daemon','clamav-freshclam',
                     'fail2ban','masspanel-firewall','cron','masspanel-operations.timer',
                     'masspanel-updater.timer','certbot.timer'):
@@ -69,6 +71,7 @@ def health():
     # Exercise the service user's privileged helper, not just root's shell.
     run(['runuser','-u','masspanel','--','sudo','-n','/usr/local/libexec/masspanel-helper'],
         input='{"operation":"service_list"}',text=True,stdout=subprocess.DEVNULL)
+    run(['/usr/local/libexec/masspanel-write-runtime-lock'])
     Path('/etc/masspanel/installer.env').unlink(missing_ok=True)
     if Path('/etc/systemd/system/masspanel-installer.service').exists():
         run(['systemctl','disable','masspanel-installer.service'])
