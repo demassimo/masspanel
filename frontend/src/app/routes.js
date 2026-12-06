@@ -1,4 +1,5 @@
 export const ROUTES = {
+  analytics: '/analytics',
   imports: '/imports',
   account: '/account-security',
   operations: '/getting-started',

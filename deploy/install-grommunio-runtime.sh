@@ -34,3 +34,6 @@ chmod 0644 /etc/apt/sources.list.d/grommunio.sources
 apt-get update
 apt-get install -y --no-install-recommends gromox grommunio-common grommunio-web grommunio-admin-api grommunio-sync grommunio-dav postfix postfix-mysql sasl2-bin libsasl2-modules mariadb-server redis-server rspamd clamav-daemon clamav-freshclam clamdscan certbot libnginx-mod-http-brotli-filter libnginx-mod-http-brotli-static
 python3 "$stage/deploy/bootstrap-grommunio.py"
+
+# Keep mailbox access policy separate from upstream authentication and MFA.
+python3 "$stage/deploy/repair-webmail-runtime.py"

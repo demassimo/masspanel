@@ -11,14 +11,14 @@ import PanelIcon from './components/PanelIcon.jsx';
 
 const pageLabel = {
   imports: 'Imports',
-  account: 'Account security', operations: 'Getting started', automation: 'Automation',
+  analytics: 'Server analytics', account: 'Account security', operations: 'Getting started', automation: 'Automation',
   overview: 'Dashboard', users: 'Users', websites: 'Websites', apps: 'App Installer', files: 'File manager',
   tools: 'Hosting tools', store: 'Storefront',
   databases: 'Databases', backups: 'Backups', dns: 'Domains & DNS', email: 'Email & Groupware',
   security: 'Mail security', firewall: 'Firewall', storage: 'Server storage', updates: 'Updates', ssl: 'Certificates', tickets: 'Support', audit: 'Activity', licenses: 'Licences', settings: 'Settings',
 };
 
-const ADMIN_PAGES = ['overview', 'imports', 'users', 'websites', 'apps', 'tools', 'store', 'files', 'databases', 'backups', 'dns', 'email', 'security', 'firewall', 'storage', 'updates', 'ssl', 'tickets', 'audit', 'licenses', 'account', 'operations', 'automation', 'settings'];
+const ADMIN_PAGES = ['overview', 'analytics', 'imports', 'users', 'websites', 'apps', 'tools', 'store', 'files', 'databases', 'backups', 'dns', 'email', 'security', 'firewall', 'storage', 'updates', 'ssl', 'tickets', 'audit', 'licenses', 'account', 'operations', 'automation', 'settings'];
 const CLIENT_PAGES = ['overview', 'websites', 'apps', 'tools', 'files', 'databases', 'backups', 'dns', 'email', 'security', 'ssl', 'tickets', 'licenses', 'account', 'operations', 'settings'];
 const PAGE_FEATURE = { websites:'websites', apps:'wordpress', files:'files', databases:'databases', backups:'backups', dns:'dns', email:'mail', security:'mail', ssl:'ssl', tickets:'support' };
 function pagesForSession(session) {

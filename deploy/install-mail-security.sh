@@ -75,6 +75,7 @@ EOF
 fi
 
 rspamadm configtest
+python3 "$stage/deploy/configure-crypto.py" --mail-only
 postfix check
 systemctl restart rspamd
 systemctl reload postfix

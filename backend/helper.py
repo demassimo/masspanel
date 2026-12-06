@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from host_runtime import php_runtime
+from crypto_readiness import collect as crypto_readiness
 
 USERNAME = re.compile(r"^[a-z][a-z0-9_-]{2,31}$")
 DOMAIN = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
@@ -900,6 +901,7 @@ def grommunio_email_create(payload):
             run(["/usr/sbin/grommunio-admin", "user", "create", "--homeserver", grommunio_homeserver(), "--lang", "en_US",
                  "--pop3-imap", "true", "--privWeb", "true", "--privDav", "true", "--privEas", "true", "--smtp", "true", address], timeout=120)
         grommunio_set_password(address, password)
+        set_mailbox_web_access(address, True)
         run(["/usr/sbin/grommunio-admin", "user", "modify", *quota_options, address], timeout=60)
     return {"full_email": address, "forward": bool(destination)}
 
@@ -917,6 +919,21 @@ def grommunio_email_delete(payload):
             # orphaned store files are reclaimed by the normal purge maintenance.
             run(["/usr/bin/mariadb", "grommunio"], "DELETE FROM users WHERE username=%s;\n" % sql_hex(address), timeout=30)
     return {"full_email": address}
+
+
+
+def set_mailbox_web_access(address, allowed):
+    # Per-mailbox settings remain separate from the account-suspension deny-list,
+    # so enabling one cannot undo the other. The PHP pool needs only address lists.
+    import fcntl
+    if not valid_email_address(address): fail("Invalid mailbox address.")
+    target = Path('/etc/grommunio-web/masspanel-disabled-webmail')
+    with Path('/etc/masspanel/webmail-access.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        blocked = set(target.read_text().splitlines()) if target.exists() else set()
+        if allowed: blocked.discard(address)
+        else: blocked.add(address)
+        atomic_write_text(target, ''.join(x+'\n' for x in sorted(blocked)), 0o644)
 
 
 def grommunio_email_update(payload):
@@ -941,6 +958,7 @@ def grommunio_email_update(payload):
     for field, option in (("allow_smtp","--smtp"),("allow_imap","--pop3-imap"),("allow_web","--privWeb"),("allow_dav","--privDav"),("allow_eas","--privEas")):
         options.extend([option, "true" if bool(payload.get(field, True)) else "false"])
     run(["/usr/sbin/grommunio-admin", "user", "modify", *options, *quota_options, address], timeout=60)
+    set_mailbox_web_access(address, bool(payload.get("allow_web", True)))
     if password:
         validate_mail_password(password)
         grommunio_set_password(address, password)
@@ -2379,6 +2397,7 @@ def main():
     elif operation == "cron_sync": result = cron_sync(payload)
     elif operation == "cron_run": result = cron_run(payload)
     elif operation == "backup_schedule_sync": result = backup_schedule_sync(payload)
+    elif operation == "crypto_readiness": result = crypto_readiness()
     elif operation == "service_list": result = service_list()
     elif operation == "service_action": result = service_action(payload)
     elif operation == "php_config": result = php_config(payload)

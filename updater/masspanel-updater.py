@@ -88,7 +88,7 @@ def safe_extract(archive,destination):
 def backup(version):
     backups=ROOT/"backups"; backups.mkdir(mode=0o700,parents=True,exist_ok=True)
     path=backups/f"{version}-{dt.datetime.now().strftime('%Y%m%d%H%M%S')}.tar.gz"
-    candidates=["/usr/local/libexec/tenant_files.py","/usr/local/libexec/app_archive.py","/usr/local/libexec/masspanel-artifacts","/usr/local/libexec/host_runtime.py","/usr/local/bin/masspanel-filebrowser","/var/lib/masspanel/filebrowser","/etc/systemd/system/masspanel-filebrowser.service","/etc/fail2ban","/etc/postfix","/etc/rspamd","/var/lib/rspamd/dkim","/etc/clamav","/etc/grommunio-common/nginx/locations.d","/usr/share/grommunio-web/server/includes/core/class.webappauthentication.php","/usr/share/doc/masspanel","/usr/share/masspanel/source","/var/www/masspanel-default","/usr/local/libexec/masspanel-write-runtime-lock","/usr/local/libexec/masspanel-fail2ban-ignore","/etc/systemd/system/masspanel-system-mail-sorter.service","/etc/systemd/system/masspanel-system-mail-sorter.timer","/etc/nginx/snippets/masspanel-source-offer.conf","/etc/systemd/system/masspanel-operations.service","/etc/systemd/system/masspanel-operations.timer","/usr/local/sbin/masspanel-recovery","/opt/masspanel","/etc/masspanel","/var/lib/masspanel/masspanel.db","/opt/masspanel-updater/current","/etc/masspanel-updater","/usr/local/sbin/masspanel-update","/usr/local/libexec/masspanel-helper","/usr/local/libexec/masspanel-system-mail-sorter","/etc/systemd/system/masspanel.service","/etc/systemd/system/masspanel-updater.service","/etc/systemd/system/masspanel-updater.timer","/etc/nginx/sites-available/masspanel","/etc/nginx/sites-available/masspanel-panel-host","/etc/nginx/sites-enabled/masspanel","/etc/nginx/sites-enabled/masspanel-panel-host","/etc/nginx/snippets/masspanel-tools.conf"]
+    candidates=["/usr/local/libexec/crypto_readiness.py","/etc/nginx/conf.d/masspanel-crypto.conf","/usr/local/libexec/tenant_files.py","/usr/local/libexec/app_archive.py","/usr/local/libexec/masspanel-artifacts","/usr/local/libexec/host_runtime.py","/usr/local/bin/masspanel-filebrowser","/var/lib/masspanel/filebrowser","/etc/systemd/system/masspanel-filebrowser.service","/etc/fail2ban","/etc/postfix","/etc/rspamd","/var/lib/rspamd/dkim","/etc/clamav","/etc/grommunio-common/nginx/locations.d","/usr/share/grommunio-web/server/includes/core/class.webappauthentication.php","/usr/share/doc/masspanel","/usr/share/masspanel/source","/var/www/masspanel-default","/usr/local/libexec/masspanel-write-runtime-lock","/usr/local/libexec/masspanel-fail2ban-ignore","/etc/systemd/system/masspanel-system-mail-sorter.service","/etc/systemd/system/masspanel-system-mail-sorter.timer","/etc/nginx/snippets/masspanel-source-offer.conf","/etc/systemd/system/masspanel-operations.service","/etc/systemd/system/masspanel-operations.timer","/usr/local/sbin/masspanel-recovery","/opt/masspanel","/etc/masspanel","/var/lib/masspanel/masspanel.db","/opt/masspanel-updater/current","/etc/masspanel-updater","/usr/local/sbin/masspanel-update","/usr/local/libexec/masspanel-helper","/usr/local/libexec/masspanel-system-mail-sorter","/etc/systemd/system/masspanel.service","/etc/systemd/system/masspanel-updater.service","/etc/systemd/system/masspanel-updater.timer","/etc/nginx/sites-available/masspanel","/etc/nginx/sites-available/masspanel-panel-host","/etc/nginx/sites-enabled/masspanel","/etc/nginx/sites-enabled/masspanel-panel-host","/etc/nginx/snippets/masspanel-tools.conf"]
     database = Path('/var/lib/masspanel/masspanel.db')
     existing=[item.lstrip("/") for item in candidates if item != str(database) and (Path(item).exists() or Path(item).is_symlink())]
     with tempfile.TemporaryDirectory(prefix='rollback-db-', dir=ROOT) as directory:
@@ -106,7 +106,7 @@ def restore(snapshot):
     run(["/usr/bin/systemctl","stop","masspanel-filebrowser"],check=False)
     with tarfile.open(snapshot, 'r:gz') as archive:
         names = set(archive.getnames())
-    for optional in ('/etc/systemd/system/masspanel-operations.service', '/etc/systemd/system/masspanel-operations.timer', '/usr/local/sbin/masspanel-recovery'):
+    for optional in ('/usr/local/libexec/crypto_readiness.py', '/etc/nginx/conf.d/masspanel-crypto.conf', '/etc/systemd/system/masspanel-operations.service', '/etc/systemd/system/masspanel-operations.timer', '/usr/local/sbin/masspanel-recovery'):
         if optional.lstrip('/') not in names: Path(optional).unlink(missing_ok=True)
     for suffix in ('-wal', '-shm'): Path('/var/lib/masspanel/masspanel.db' + suffix).unlink(missing_ok=True)
     # These two release-owned trees are replaced wholesale so files introduced
@@ -126,6 +126,17 @@ def healthcheck():
         run(["/usr/bin/systemctl","is-active","--quiet",service])
     run(["/usr/bin/curl","--fail","--silent","--show-error","--max-time","15","http://127.0.0.1:8100/api/live"])
     if not Path("/opt/masspanel/frontend/index.html").is_file(): raise RuntimeError("Frontend entrypoint is missing.")
+    if Path('/etc/masspanel/grommunio.json').is_file():
+        host = run(['/usr/sbin/postconf', '-h', 'myhostname']).stdout.strip()
+        if not re.fullmatch(r'(?=.{4,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}', host):
+            raise RuntimeError('Managed webmail hostname is invalid.')
+        response = run(['/usr/bin/curl', '--fail', '--silent', '--show-error', '--max-time', '20',
+                        '--noproxy', '*', '--resolve', host+':443:127.0.0.1',
+                        '--cacert', '/etc/grommunio-common/ssl/server-bundle.pem',
+                        '--output', '/dev/null', '--write-out', '%{http_code}', 'https://'+host+'/web/'])
+        if response.stdout.strip() != '200':
+            raise RuntimeError('Managed webmail login page is unavailable.')
+
 def check():
     cfg,url,channel=load_config(); manifest=fetch_json(url); version,artifact=verify_manifest(manifest)
     if manifest["channel"]!=channel: raise RuntimeError("Release channel does not match this server configuration.")

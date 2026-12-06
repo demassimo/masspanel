@@ -14,7 +14,7 @@ if test -f "$stage/deploy/write-runtime-lock.py"; then
   install -m 0755 -o root -g root "$stage/deploy/write-runtime-lock.py" /usr/local/libexec/masspanel-write-runtime-lock
 fi
 install -m 0640 -o root -g masspanel "$stage/backend/app.py" /opt/masspanel/backend/app.py
-for module in host_runtime.py account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
+for module in host_runtime.py analytics.py crypto_readiness.py account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
   install -m 0640 -o root -g masspanel "$stage/backend/$module" "/opt/masspanel/backend/$module"
 done
 install -m 0640 -o root -g masspanel "$stage/backend/helper.py" /opt/masspanel/backend/helper.py
@@ -28,6 +28,7 @@ install -d -m 0755 -o root -g root /usr/local/libexec/masspanel-artifacts/artifa
 install -m 0644 -o root -g root "${stage}/installer/artifacts/adminneo-5.7.0.zip" /usr/local/libexec/masspanel-artifacts/artifacts/
 install -m 0644 -o root -g root "${stage}/backend/app_archive.py" /usr/local/libexec/app_archive.py
 install -m 0644 -o root -g root "${stage}/backend/tenant_files.py" /usr/local/libexec/tenant_files.py
+install -m 0644 -o root -g root "${stage}/backend/crypto_readiness.py" /usr/local/libexec/crypto_readiness.py
 install -m 0755 -o root -g root "$stage/backend/helper.py" /usr/local/libexec/masspanel-helper
 if test -f "$stage/deploy/system-mail-sorter.py"; then
   install -m 0755 -o root -g root "$stage/deploy/system-mail-sorter.py" /usr/local/libexec/masspanel-system-mail-sorter
@@ -48,9 +49,9 @@ if test -d "$stage/deploy/fail2ban"; then
   systemctl enable --now fail2ban >/dev/null
   systemctl restart fail2ban
 fi
-if test -f "$stage/deploy/runtime-patches/class.webappauthentication.php" && test -d /usr/share/grommunio-web/server/includes/core; then
-  install -m 0644 -o root -g root "$stage/deploy/runtime-patches/class.webappauthentication.php" /usr/share/grommunio-web/server/includes/core/class.webappauthentication.php
-fi
+# Preserve upstream authentication and its Keycloak/MFA protections. Repair only
+# the known obsolete full-file replacement left by earlier MassPanel updates.
+python3 "$stage/deploy/repair-webmail-runtime.py"
 install -d -m 0755 -o root -g root /opt/masspanel/frontend/assets
 # Hashed assets are immutable. Keep earlier versions so tabs opened before an
 # upgrade can finish loading their modules; publish the new HTML entrypoint last.
@@ -87,6 +88,7 @@ find "$stage/third_party/source-archives" -maxdepth 1 -type f ! -name 'gromox-co
 tar --exclude='./third_party/source-archives/gromox-container-0.0.4.tar.gz' -czf /usr/share/masspanel/source/masspanel-corresponding-source.tar.gz -C "$stage" .
 chmod 0644 /usr/share/masspanel/source/masspanel-corresponding-source.tar.gz
 /opt/masspanel/venv/bin/python -m py_compile /opt/masspanel/backend/app.py /opt/masspanel/backend/helper.py /opt/masspanel/backend/scheduled_backup.py
+python3 "${stage}/deploy/configure-crypto.py"
 nginx -t
 systemctl restart masspanel
 systemctl reload nginx
