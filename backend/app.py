@@ -3,6 +3,7 @@ import sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from account_security import Security
 from operations import Operations
+from hosting_health import HostingHealth
 from website_analytics import WebsiteAnalytics
 from maintenance import Maintenance
 from analytics import Analytics
@@ -615,6 +616,7 @@ def init_db():
         automation.initialize(c)
         maintenance.initialize(c)
         website_analytics.initialize(c)
+        hosting_health.initialize(c)
 
 
 def audit(action, target=None, outcome="success", actor=None):
@@ -5034,6 +5036,8 @@ class _PanelContext:
 
 automation = Automation(_PanelContext())
 automation.register()
+hosting_health = HostingHealth(_PanelContext())
+hosting_health.register()
 operations = Operations(_PanelContext())
 operations.register()
 analytics = Analytics(_PanelContext())

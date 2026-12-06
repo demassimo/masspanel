@@ -122,3 +122,5 @@ explicitly tracked there. Existing sessions require sign-in after upgrading to
 the server-side session registry. No pricing or licence terms change here.
 
 Server operators: [private analytics and post-quantum readiness](docs/ANALYTICS_AND_POST_QUANTUM.md).
+
+Website availability, mail diagnostics and safe recovery rehearsals: [Hosting health guide](docs/hosting-health.md).

@@ -14,7 +14,7 @@ if test -f "$stage/deploy/write-runtime-lock.py"; then
   install -m 0755 -o root -g root "$stage/deploy/write-runtime-lock.py" /usr/local/libexec/masspanel-write-runtime-lock
 fi
 install -m 0640 -o root -g masspanel "$stage/backend/app.py" /opt/masspanel/backend/app.py
-for module in host_runtime.py website_analytics.py maintenance.py maintenance_worker.py analytics_atlas.py analytics.py crypto_readiness.py account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
+for module in host_runtime.py website_analytics.py hosting_health.py health_probes.py backup_drill.py mail_diagnostics.py maintenance.py maintenance_worker.py analytics_atlas.py analytics.py crypto_readiness.py account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
   install -m 0640 -o root -g masspanel "$stage/backend/$module" "/opt/masspanel/backend/$module"
 done
 install -m 0640 -o root -g masspanel "$stage/backend/helper.py" /opt/masspanel/backend/helper.py

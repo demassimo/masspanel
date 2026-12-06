@@ -1899,7 +1899,7 @@ function Overview({ session, setPage }) {
         <span className="live-indicator"><i /> Server online</span>
       </header>
       {error && <div className="form-error">{error}</div>}
-      {session.role === 'admin' ? <div style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:20}}><button className="primary" onClick={() => setPage('operations')}>Set up a website</button><button onClick={() => setPage('analytics')}>Website & server analytics</button></div> : null}
+      {session.role === 'admin' ? <div style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:20}}><button className="primary" onClick={() => setPage('operations')}>Set up a website</button><button onClick={() => setPage('analytics')}>Website & server analytics</button><button onClick={() => window.location.assign('/getting-started#hosting-health')}>Hosting health</button></div> : null}
       <div className="dashboard-canvas">
         <section className="dashboard-section health-section">
           <div className="section-title"><h2>Server health</h2><small>Live resource usage</small></div>
