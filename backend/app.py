@@ -5,6 +5,7 @@ from account_security import Security
 from operations import Operations
 from hosting_health import HostingHealth
 from website_analytics import WebsiteAnalytics
+from browser_handoff import wordpress_handoff
 from wordpress_discovery import WordPressDiscovery
 from maintenance import Maintenance
 from analytics import Analytics
@@ -2649,7 +2650,7 @@ def launch_wordpress_impersonation():
         row = c.execute("SELECT domain,admin_username,expires_at,used_at FROM wordpress_impersonation_tokens WHERE token_hash=?", (token_hash,)).fetchone()
     if not row or row["used_at"] or row["expires_at"] < int(time.time()) or row["admin_username"] != session["username"]:
         return Response("This WordPress handoff is invalid or expired.", status=410)
-    return Response(f"<!doctype html><meta name=referrer content=no-referrer><meta name=viewport content='width=device-width'><title>Opening WordPress</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:80vh'><form id=f method=post action='https://{html.escape(row['domain'], quote=True)}/?masspanel_impersonate=1'><input type=hidden name=token value='{html.escape(token, quote=True)}'><p>Opening WordPress securely…</p><noscript><button>Continue</button></noscript></form><script>document.getElementById('f').submit()</script></body>", content_type="text/html; charset=utf-8", headers={"Cache-Control":"no-store"})
+    return wordpress_handoff(row["domain"], token)
 
 
 @app.post("/api/apps/impersonation/exchange")

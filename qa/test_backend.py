@@ -619,6 +619,16 @@ class BackendFeatureTests(unittest.TestCase):
         launch = self.client.get(issued.get_json()["launch_url"])
         self.assertEqual(launch.status_code, 200)
         self.assertIn(b"Opening WordPress securely", launch.data)
+        self.assertIn(b'Continue to WordPress', launch.data)
+        policy = launch.headers['Content-Security-Policy']
+        self.assertIn('form-action https://alice.example.com;', policy)
+        self.assertNotIn('unsafe-inline', policy)
+        import re
+        nonce = re.search(r"script-src 'nonce-([^']+)'", policy).group(1)
+        self.assertIn(('nonce="'+nonce+'"').encode(), launch.data)
+        self.assertNotIn('https://bob.example.com', policy)
+        again = self.client.get(issued.get_json()['launch_url'])
+        self.assertNotEqual(again.headers['Content-Security-Policy'], policy)
         self.login_as("bob", "client", "bob")
         self.assertEqual(self.client.post(f"/api/apps/{app_id}/impersonate", headers=headers).status_code, 404)
         self.assertEqual(self.client.post("/api/apps/impersonation/exchange", json={"token": token, "domain": "wrong.example.com"}, base_url="http://127.0.0.1:8100", environ_base={"REMOTE_ADDR":"127.0.0.1"}).status_code, 410)
