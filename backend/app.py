@@ -5,6 +5,7 @@ from account_security import Security
 from operations import Operations
 from hosting_health import HostingHealth
 from website_analytics import WebsiteAnalytics
+from wordpress_discovery import WordPressDiscovery
 from maintenance import Maintenance
 from analytics import Analytics
 from automation import Automation
@@ -614,6 +615,7 @@ def init_db():
         operations.initialize(c)
         analytics.initialize(c)
         automation.initialize(c)
+        wordpress_discovery.initialize(c)
         maintenance.initialize(c)
         website_analytics.initialize(c)
         hosting_health.initialize(c)
@@ -872,6 +874,8 @@ def helper(payload):
         timeout = 300
     elif operation in {"dns_sync", "email_sync", "email_hash", "grommunio_domain_users", "website_rules_sync"}:
         timeout = 90
+    elif operation == "wordpress_inspect":
+        timeout = 45
     else:
         timeout = 30
     try:
@@ -933,7 +937,7 @@ APP_CATALOG = {
 }
 FEATURE_ENDPOINTS = {
     "create_domain":"websites", "suspend_domain":"websites", "unsuspend_domain":"websites", "delete_domain":"websites", "list_website_redirects":"websites", "create_website_redirect":"websites", "delete_website_redirect":"websites", "get_website_security":"websites", "update_website_security":"websites",
-    "list_apps":"wordpress", "install_wordpress":"wordpress", "manage_app":"wordpress", "impersonate_wordpress":"wordpress", "launch_wordpress_impersonation":"wordpress", "exchange_wordpress_impersonation":"wordpress",
+    "discover_wordpress":"wordpress", "list_apps":"wordpress", "install_wordpress":"wordpress", "manage_app":"wordpress", "impersonate_wordpress":"wordpress", "launch_wordpress_impersonation":"wordpress", "exchange_wordpress_impersonation":"wordpress",
     "list_dns":"dns", "dns_server_status":"dns", "create_dns":"dns", "delete_dns":"dns", "generate_mail_dns":"dns",
     "cloudflare_status":"cloudflare", "cloudflare_connect":"cloudflare", "cloudflare_disconnect":"cloudflare", "sync_cloudflare_dns":"cloudflare",
     "list_files":"files", "read_file":"files", "mutate_files":"files", "upload_file":"files", "download_file":"files",
@@ -2480,7 +2484,7 @@ def list_apps():
     with db() as c:
         if session["role"] == "admin":
             rows = c.execute(
-                "SELECT a.*,d.suspended FROM app_installations a JOIN domains d ON d.domain=a.domain ORDER BY a.domain"
+                "SELECT a.*,d.suspended,d.ssl_mode FROM app_installations a JOIN domains d ON d.domain=a.domain ORDER BY a.domain"
             ).fetchall()
             domains = c.execute(
                 "SELECT d.domain,d.owner FROM domains d LEFT JOIN app_installations a ON a.domain=d.domain "
@@ -2488,7 +2492,7 @@ def list_apps():
             ).fetchall()
         else:
             rows = c.execute(
-                "SELECT a.*,d.suspended FROM app_installations a JOIN domains d ON d.domain=a.domain "
+                "SELECT a.*,d.suspended,d.ssl_mode FROM app_installations a JOIN domains d ON d.domain=a.domain "
                 "WHERE a.owner=? ORDER BY a.domain", (owner,),
             ).fetchall()
             domains = c.execute(
@@ -2499,7 +2503,21 @@ def list_apps():
     for item in apps:
         metadata = APP_CATALOG.get(item.get("application_slug") or "wordpress", APP_CATALOG["wordpress"])
         item["catalog"] = metadata
-    return jsonify(apps=apps, available_domains=[dict(row) for row in domains], catalog=list(APP_CATALOG.values()))
+    return jsonify(apps=apps, available_domains=[dict(row) for row in domains], catalog=list(APP_CATALOG.values()),
+                   discovery=wordpress_discovery.status(None if session["role"] == "admin" else owner))
+
+
+@app.post("/api/apps/discover")
+@require_auth
+@require_csrf
+def discover_wordpress():
+    if limited((session["username"], "wordpress-discovery"), 2, 60):
+        return jsonify(error="A scan was recently requested. Please wait a minute."), 429
+    owner = None if session["role"] == "admin" else session.get("system_username", "")
+    if not wordpress_discovery.queue(owner):
+        return jsonify(error="Automatic WordPress discovery is paused. Ask the server administrator to enable it in Maintenance."), 409
+    audit("app.wordpress.discover", owner or "all websites")
+    return jsonify(ok=True, discovery=wordpress_discovery.status(owner)), 202
 
 
 @app.post("/api/apps/wordpress")
@@ -2573,7 +2591,9 @@ def manage_app(app_id):
         if action == 'restore' and not security.reauthenticate(payload):
             return jsonify(error='Password and current second factor required for restoration.'), 403
         with db() as c:
-            website = c.execute('SELECT webroot FROM domains WHERE domain=?', (row['domain'],)).fetchone()
+            website = c.execute('SELECT webroot,suspended FROM domains WHERE domain=?', (row['domain'],)).fetchone()
+        if not website or website['suspended']:
+            return jsonify(error='Only active websites can be managed.'), 409
         result = helper({"operation": operation, "application_slug":slug, "owner": row["owner"], "domain": row["domain"], "webroot": website['webroot'], "action": action, 'snapshot': payload.get('snapshot')})
         if action == 'snapshots': return jsonify(snapshots=result['snapshots'])
         maintenance = 1 if action == "maintenance_on" else 0 if action == "maintenance_off" else row["maintenance"]
@@ -2594,7 +2614,7 @@ def impersonate_wordpress(app_id):
         return jsonify(error="WordPress administrator access rate limit reached."), 429
     with db() as c:
         row = c.execute(
-            "SELECT a.id,a.domain,a.owner,a.admin_user,a.status,d.suspended "
+            "SELECT a.id,a.domain,a.owner,a.admin_user,a.status,d.suspended,d.webroot,d.ssl_mode "
             "FROM app_installations a JOIN domains d ON d.domain=a.domain WHERE a.id=? AND a.application_slug IN ('wordpress','woocommerce','elementor','bbpress')",
             (app_id,),
         ).fetchone()
@@ -2602,8 +2622,9 @@ def impersonate_wordpress(app_id):
         if session["role"] != "admin" and row["owner"] != session.get("system_username"):
             return jsonify(error="WordPress installation not found or access denied."), 404
         if row["status"] != "active" or row["suspended"]: return jsonify(error="Only active WordPress sites can be opened."), 409
+        if row["ssl_mode"] == "disabled": return jsonify(error="Configure HTTPS for this website before opening WordPress admin securely."), 409
     try:
-        helper({"operation":"wordpress_sso_install", "owner":row["owner"], "domain":row["domain"]})
+        helper({"operation":"wordpress_sso_install", "owner":row["owner"], "domain":row["domain"], "webroot":row["webroot"]})
     except RuntimeError as exc:
         audit("app.wordpress.impersonate.request", row["domain"], "failed")
         return jsonify(error=str(exc)), 400
@@ -5044,6 +5065,7 @@ analytics = Analytics(_PanelContext())
 analytics.register()
 website_analytics = WebsiteAnalytics(_PanelContext())
 website_analytics.register()
+wordpress_discovery = WordPressDiscovery(_PanelContext())
 maintenance = Maintenance(_PanelContext())
 maintenance.register()
 security = Security(_PanelContext())

@@ -2253,15 +2253,20 @@ def application_action(payload):
     return {"domain":domain,"version":status.get("versionstring") or status.get("version") or "installed","action":action}
 
 
+def wordpress_inspect(payload):
+    from wordpress_runtime import inspect_wordpress
+    owner, domain = payload.get('owner'), payload.get('domain')
+    account, root = domain_paths(domain, owner, payload.get('webroot'))
+    return inspect_wordpress(account.pw_name, root)
+
+
 def wordpress_sso_install(payload):
     owner = validate_username(payload.get("owner"))
     domain = str(payload.get("domain", "")).lower().strip().rstrip(".")
     if not DOMAIN.fullmatch(domain): fail("Invalid domain name.")
-    try: account = pwd.getpwnam(owner)
-    except KeyError: fail("Website owner does not exist.")
-    home = Path(account.pw_dir).resolve()
-    webroot = home / "domains" / domain / "public_html"
-    for candidate in (home / "domains", home / "domains" / domain, webroot, webroot / "wp-content"):
+    fallback = f"/home/{owner}/domains/{domain}/public_html"
+    account, webroot = domain_paths(domain, owner, payload.get("webroot") or fallback)
+    for candidate in (webroot, webroot / "wp-content"):
         try: metadata = candidate.lstat()
         except FileNotFoundError: fail("WordPress installation was not found.")
         if candidate.is_symlink() or not candidate.is_dir(): fail("Unsafe WordPress path.")
@@ -2513,6 +2518,7 @@ def main():
     elif operation == "domain_certificate_regenerate": result = regenerate_domain_certificate(payload)
     elif operation == "wordpress_install": result = wordpress_install(payload)
     elif operation == "application_install": result = application_install(payload)
+    elif operation == "wordpress_inspect": result = wordpress_inspect(payload)
     elif operation == "wordpress_sso_install": result = wordpress_sso_install(payload)
     elif operation == "wordpress_action": result = wordpress_action(payload)
     elif operation == "application_action": result = application_action(payload)

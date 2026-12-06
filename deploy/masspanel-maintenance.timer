@@ -2,8 +2,8 @@
 Description=Run due MassPanel maintenance automatically
 [Timer]
 OnBootSec=2min
-OnUnitInactiveSec=5min
-RandomizedDelaySec=30
+OnUnitInactiveSec=1min
+RandomizedDelaySec=10
 Persistent=true
 [Install]
 WantedBy=timers.target

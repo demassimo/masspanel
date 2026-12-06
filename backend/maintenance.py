@@ -24,6 +24,7 @@ JOBS = {
     'panel_backup': ('Daily panel recovery backup', 86400),
     'website_defaults': ('Nightly website backup setup', 3600),
     'website_access': ('Website panel shortcuts', 3600),
+    'wordpress_discovery': ('Existing WordPress discovery', 60),
     'certificates': ('Certificate expiry checks', 86400),
 }
 
@@ -104,6 +105,9 @@ class Maintenance:
                 return True
         except BlockingIOError:
             return False
+
+    def wordpress_discovery(self):
+        return self.p.wordpress_discovery.scan()
 
     def geoip(self):
         folder = Path(self.p.BASE) / 'geoip'

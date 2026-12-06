@@ -14,7 +14,7 @@ if test -f "$stage/deploy/write-runtime-lock.py"; then
   install -m 0755 -o root -g root "$stage/deploy/write-runtime-lock.py" /usr/local/libexec/masspanel-write-runtime-lock
 fi
 install -m 0640 -o root -g masspanel "$stage/backend/app.py" /opt/masspanel/backend/app.py
-for module in host_runtime.py website_analytics.py hosting_health.py health_probes.py backup_drill.py mail_diagnostics.py maintenance.py maintenance_worker.py analytics_atlas.py analytics.py crypto_readiness.py account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
+for module in wordpress_discovery.py wordpress_runtime.py host_runtime.py website_analytics.py hosting_health.py health_probes.py backup_drill.py mail_diagnostics.py maintenance.py maintenance_worker.py analytics_atlas.py analytics.py crypto_readiness.py account_security.py operations.py automation.py operations_worker.py passwords.py directadmin_import.py directadmin_restore.py directadmin_mail.py directadmin_mail_verify.py; do
   install -m 0640 -o root -g masspanel "$stage/backend/$module" "/opt/masspanel/backend/$module"
 done
 install -m 0640 -o root -g masspanel "$stage/backend/helper.py" /opt/masspanel/backend/helper.py
@@ -28,6 +28,7 @@ install -d -m 0755 -o root -g root /usr/local/libexec/masspanel-artifacts/artifa
 install -m 0644 -o root -g root "${stage}/installer/artifacts/adminneo-5.7.0.zip" /usr/local/libexec/masspanel-artifacts/artifacts/
 install -m 0644 -o root -g root "${stage}/backend/app_archive.py" /usr/local/libexec/app_archive.py
 install -m 0644 -o root -g root "${stage}/backend/tenant_files.py" /usr/local/libexec/tenant_files.py
+install -m 0644 -o root -g root "${stage}/backend/wordpress_runtime.py" /usr/local/libexec/wordpress_runtime.py
 install -m 0644 -o root -g root "${stage}/backend/crypto_readiness.py" /usr/local/libexec/crypto_readiness.py
 install -m 0755 -o root -g root "$stage/backend/helper.py" /usr/local/libexec/masspanel-helper
 if test -f "$stage/deploy/system-mail-sorter.py"; then
