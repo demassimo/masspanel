@@ -42,3 +42,25 @@ class RollbackTimerTests(unittest.TestCase):
     def test_active_timer_resumes_after_manual_restore(self):self.exercise(True,True)
     def test_inactive_timer_stays_inactive(self):self.exercise(False,True)
     def test_rollback_to_release_without_worker_removes_timer(self):self.exercise(True,False)
+
+
+class UpdateSafetyTests(unittest.TestCase):
+    def test_stable_follows_same_version_beta_and_numbered_betas_sort(self):
+        self.assertGreater(u.version_key('2026.12.06.1'),u.version_key('2026.12.06.1-beta'))
+        self.assertGreater(u.version_key('2026.12.06.1-beta.10'),u.version_key('2026.12.06.1-beta.2'))
+
+    def test_backup_failure_resumes_panel_and_file_service_without_installing(self):
+        calls=[]
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            def extract(archive,destination):
+                (destination/'VERSION').write_text('2026.12.06.1-beta')
+                (destination/'deploy').mkdir();(destination/'deploy/update.sh').write_text('fixture')
+            def run(args,**kwargs):
+                calls.append(args);return subprocess.CompletedProcess(args,0)
+            with patch.object(u,'ROOT',root),patch.object(u,'run',side_effect=run),patch.object(u.os,'geteuid',return_value=0),patch.object(u,'verify_manifest',return_value=('2026.12.06.1-beta',{})),patch.object(u,'download'),patch.object(u,'safe_extract',side_effect=extract),patch.object(u,'write_status'),patch.object(u,'backup',side_effect=RuntimeError('disk full')):
+                with self.assertRaisesRegex(RuntimeError,'disk full'):u.apply({'fixture':True})
+        self.assertIn(['/usr/bin/systemctl','stop','masspanel'],calls)
+        self.assertIn(['/usr/bin/systemctl','start','masspanel'],calls)
+        self.assertIn(['/usr/bin/systemctl','start','masspanel-filebrowser'],calls)
+        self.assertFalse(any(args[0]=='/usr/bin/bash' for args in calls))

@@ -1,0 +1,20 @@
+{
+  "adminneo": {
+    "version": "5.7.0",
+    "url": "https://www.adminneo.org/files/5.7.0/mysql_en_default-blue/adminneo-5.7.0.zip",
+    "sha256": "d0b8f1ae2ed5c7963c699e04e5b3af3d4c5701e0869612d0ebab12941aba8d30",
+    "max_bytes": 20000000
+  },
+  "filebrowser": {
+    "version": "2.1.0-stable",
+    "url": "https://github.com/gtsteffaniak/filebrowser/releases/download/v2.1.0-stable/linux-amd64-filebrowser",
+    "sha256": "d63373fdb96c0b466f28a06a87bf4694c78c59cbe1830f8b36b091c9e367687a",
+    "max_bytes": 150000000
+  },
+  "wp-cli": {
+    "version": "2.12.0",
+    "url": "https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar",
+    "sha256": "ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c",
+    "max_bytes": 30000000
+  }
+}

@@ -3746,16 +3746,16 @@ def create_email():
     try:
         quota = payload.get("quota_mb", 0)
         quota = quota if isinstance(quota, int) else int(str(quota))
-    except ValueError:
+    except (TypeError, ValueError):
         return jsonify(error="Invalid mailbox quota."), 400
 
     if not DOMAIN.fullmatch(domain) or not EMAIL_LOCALPART.fullmatch(localpart):
         return jsonify(error="Invalid email address details."), 400
-    if quota < 0 or quota > 1048576:
+    if isinstance(payload.get("quota_mb"), bool) or quota < 0 or quota > 1048576:
         return jsonify(error="Invalid mailbox quota."), 400
     if destination and not _valid_email_address(destination):
         return jsonify(error="Invalid destination address."), 400
-    if not destination and (len(password) < 12 or len(password) > 256 or password != payload.get("confirm_password")):
+    if not destination and (len(password) < 12 or len(password) > 256 or any(c in password for c in "\r\n\x00") or password != payload.get("confirm_password")):
         return jsonify(error="Mailbox passwords must match and contain 12-256 characters."), 400
 
     password_hash = None if destination else "{GROMMUNIO}"
@@ -3783,7 +3783,7 @@ def create_email():
             except sqlite3.IntegrityError:
                 return jsonify(error="That email account already exists."), 409
             rowid = cursor.lastrowid
-            helper({"operation": "grommunio_email_create", "full_email": full_email, "destination": destination, "password": password})
+            helper({"operation": "grommunio_email_create", "full_email": full_email, "destination": destination, "password": password, "quota_mb": quota})
     except (RuntimeError, sqlite3.Error) as exc:
         audit("email.create", f"{localpart}@{domain}", "failed")
         return jsonify(error=str(exc)), 400
@@ -3805,10 +3805,10 @@ def update_email(email_id):
         quota = int(payload.get("quota_mb", 0))
     except (TypeError, ValueError):
         return jsonify(error="Invalid mailbox quota."), 400
-    if quota < 0 or quota > 1048576:
+    if isinstance(payload.get("quota_mb"), bool) or quota < 0 or quota > 1048576:
         return jsonify(error="Invalid mailbox quota."), 400
     password = str(payload.get("password", ""))
-    if password and (len(password) < 12 or len(password) > 256 or password != payload.get("confirm_password")):
+    if password and (len(password) < 12 or len(password) > 256 or any(c in password for c in "\r\n\x00") or password != payload.get("confirm_password")):
         return jsonify(error="New mailbox passwords must match and contain 12-256 characters."), 400
     try:
         with db() as c:
@@ -3828,7 +3828,7 @@ def update_email(email_id):
                 return jsonify(error="A forwarding-only address must have a destination."), 400
             flags = {name: bool(payload.get(name, True)) for name in ("allow_smtp", "allow_imap", "allow_web", "allow_dav", "allow_eas")}
             helper({"operation":"grommunio_email_update", "full_email":row["full_email"], "forwarding_only":forwarding_only,
-                    "destination":",".join(destinations), "password":password, **flags})
+                    "destination":",".join(destinations), "password":password, "quota_mb":quota, **flags})
             if forwarding_only:
                 c.execute("UPDATE email_accounts SET destination=?,quota_mb=? WHERE id=?", (",".join(destinations), quota, email_id))
             else:

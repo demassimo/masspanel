@@ -292,6 +292,7 @@ def domain_paths(domain, owner, webroot, require_exists=True):
 
 def grant_panel_access(account, webroot):
     domains_root = Path(account.pw_dir) / "domains"
+    run(["/usr/bin/setfacl", "-m", "u:masspanel:r-x", account.pw_dir])
     run(["/usr/bin/setfacl", "-R", "-m", f"u:masspanel:rwx,u:{account.pw_name}:rwx,m:rwx", str(domains_root)])
     run(["/usr/bin/find", str(domains_root), "-type", "d", "-exec", "/usr/bin/setfacl", "-d", "-m", f"u:masspanel:rwx,u:{account.pw_name}:rwx,m:rwx", "{}", "+"])
 
@@ -676,7 +677,7 @@ def sync_dns(payload):
 
 def email_hash(payload):
     password = str(payload.get("password", ""))
-    if len(password) < 12 or len(password) > 256: fail("Mailbox password must contain 12-256 characters.")
+    validate_mail_password(password)
     hashed = run(["/usr/bin/doveadm", "pw", "-s", "SHA512-CRYPT", "-p", password]).stdout.strip()
     if not hashed.startswith("{SHA512-CRYPT}"): fail("Could not hash mailbox password.")
     return {"password_hash": hashed}
@@ -738,7 +739,35 @@ def grommunio_domain_delete(payload):
     return {"domain": domain}
 
 
+def validate_mail_password(password):
+    if not isinstance(password, str) or not 12 <= len(password) <= 256 or any(c in password for c in "\r\n\x00"):
+        fail("Mailbox password must contain 12-256 characters without line breaks.")
+
+
+def grommunio_set_password(address, password):
+    # argv is visible to other hosting users through /proc. Send secrets only
+    # through the private stdin pipe supported by the native admin CLI.
+    if not valid_email_address(address): fail("Invalid email address.")
+    validate_mail_password(password)
+    run(["/usr/sbin/grommunio-admin", "passwd", "--password-stdin", address], password + "\n", timeout=60)
+
+
+def grommunio_quota_options(quota):
+    if isinstance(quota, bool) or not isinstance(quota, int) or not 0 <= quota <= 1048576:
+        fail("Invalid mailbox quota.")
+    # Grommunio stores quota properties in KiB. An explicit zero blocks all
+    # writes; remove the properties for the panel's unlimited (zero) setting.
+    # Keep a small storage allowance for internal objects beyond send/receive.
+    size = quota * 1024
+    storage = size + max(1024, size // 20) if size else 0
+    options = []
+    for name, value in (("prohibitsendquota", size), ("prohibitreceivequota", size), ("storagequotalimit", storage)):
+        options.extend(["--property", f"{name}={value}"] if quota else ["--remove-property", name])
+    return options
+
+
 def grommunio_email_create(payload):
+    quota_options = grommunio_quota_options(payload.get("quota_mb", 0))
     address = str(payload.get("full_email", "")).lower().strip()
     destination = str(payload.get("destination") or "").lower().strip()
     password = str(payload.get("password") or "")
@@ -754,12 +783,13 @@ def grommunio_email_create(payload):
         sql = "INSERT INTO forwards(username,forward_type,destination) VALUES(%s,1,%s) ON DUPLICATE KEY UPDATE forward_type=1,destination=VALUES(destination)" % (sql_hex(address), sql_hex(destination))
         run(["/usr/bin/mariadb", "grommunio"], sql + ";\n", timeout=30)
     else:
-        if len(password) < 12 or len(password) > 256: fail("Mailbox password must contain 12-256 characters.")
+        validate_mail_password(password)
         shown = subprocess.run(["/usr/sbin/grommunio-admin", "user", "show", address], capture_output=True, text=True, timeout=30)
         if shown.returncode != 0:
             run(["/usr/sbin/grommunio-admin", "user", "create", "--homeserver", grommunio_homeserver(), "--lang", "en_US",
                  "--pop3-imap", "true", "--privWeb", "true", "--privDav", "true", "--privEas", "true", "--smtp", "true", address], timeout=120)
-        run(["/usr/sbin/grommunio-admin", "passwd", "--password", password, address], timeout=60)
+        grommunio_set_password(address, password)
+        run(["/usr/sbin/grommunio-admin", "user", "modify", *quota_options, address], timeout=60)
     return {"full_email": address, "forward": bool(destination)}
 
 
@@ -779,10 +809,12 @@ def grommunio_email_delete(payload):
 
 
 def grommunio_email_update(payload):
+    quota_options = grommunio_quota_options(payload.get("quota_mb", 0))
     address = str(payload.get("full_email", "")).lower().strip()
     destination = str(payload.get("destination") or "").lower().strip()
     forwarding_only = bool(payload.get("forwarding_only"))
     password = str(payload.get("password") or "")
+    if password: validate_mail_password(password)
     if not valid_email_address(address): fail("Invalid email address.")
     destinations = [item.strip() for item in destination.split(",") if item.strip()]
     if len(destinations) > 4 or len(set(destinations)) != len(destinations) or any(not valid_email_address(item) for item in destinations): fail("Invalid forwarding address.")
@@ -797,10 +829,10 @@ def grommunio_email_update(payload):
     options = []
     for field, option in (("allow_smtp","--smtp"),("allow_imap","--pop3-imap"),("allow_web","--privWeb"),("allow_dav","--privDav"),("allow_eas","--privEas")):
         options.extend([option, "true" if bool(payload.get(field, True)) else "false"])
-    run(["/usr/sbin/grommunio-admin", "user", "modify", *options, address], timeout=60)
+    run(["/usr/sbin/grommunio-admin", "user", "modify", *options, *quota_options, address], timeout=60)
     if password:
-        if len(password) < 12 or len(password) > 256: fail("Mailbox password must contain 12-256 characters.")
-        run(["/usr/sbin/grommunio-admin", "passwd", "--password", password, address], timeout=60)
+        validate_mail_password(password)
+        grommunio_set_password(address, password)
     sql = ("INSERT INTO forwards(username,forward_type,destination) VALUES(%s,0,%s) ON DUPLICATE KEY UPDATE forward_type=0,destination=VALUES(destination)" % (sql_hex(address), sql_hex(destination))) if destination else ("DELETE FROM forwards WHERE username=%s" % sql_hex(address))
     run(["/usr/bin/mariadb", "grommunio"], sql + ";\n", timeout=30)
     return {"full_email": address, "forward": bool(destination)}
@@ -866,7 +898,7 @@ def grommunio_impersonation_credentials(payload):
         run(["/usr/sbin/grommunio-admin", "user", "create", "--changePassword", "false", "--pop3-imap", "true", "--privWeb", "true", "--privDav", "false", "--privEas", "false", "--smtp", "false", service], timeout=120)
     if not isinstance(password, str) or len(password) < 32:
         password = secrets.token_urlsafe(48)
-        run(["/usr/sbin/grommunio-admin", "passwd", "--password", password, service], timeout=60)
+        grommunio_set_password(service, password)
         credentials[service] = password
         temp = GROMMUNIO_SSO_CREDENTIALS.with_name(GROMMUNIO_SSO_CREDENTIALS.name + "." + secrets.token_hex(8))
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -900,7 +932,7 @@ def grommunio_system_mailbox_configure(payload):
         run(["/usr/sbin/grommunio-admin", "user", "modify", "--pop3-imap", "true", "--privWeb", "true", "--smtp", "false", mailbox], timeout=60)
     if not isinstance(password, str) or len(password) < 32:
         password = secrets.token_urlsafe(48)
-        run(["/usr/sbin/grommunio-admin", "passwd", "--password", password, mailbox], timeout=60)
+        grommunio_set_password(mailbox, password)
         credentials = {mailbox: password}
         temp = SYSTEM_MAILBOX_CREDENTIALS.with_name(SYSTEM_MAILBOX_CREDENTIALS.name + "." + secrets.token_hex(8))
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -1811,7 +1843,7 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
         raise
     try:
         run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/local/bin/wp", "core", "download", "--path=" + str(webroot)], timeout=180)
-        run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/local/bin/wp", "config", "create", "--path=" + str(webroot), "--dbname=" + db_name, "--dbuser=" + db_user, "--dbpass=" + db_password, "--dbhost=localhost", "--skip-check"], timeout=60)
+        run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/local/bin/wp", "config", "create", "--path=" + str(webroot), "--dbname=" + db_name, "--dbuser=" + db_user, "--prompt=dbpass", "--dbhost=localhost", "--skip-check"], db_password + "\n", timeout=60)
         run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/local/bin/wp", "core", "install", "--path=" + str(webroot), "--url=https://" + domain, "--title=" + title, "--admin_user=" + admin_user, "--admin_email=" + admin_email, "--skip-email", "--prompt=admin_password"], admin_password + "\n", timeout=120)
         if presets[application_slug]:
             run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/local/bin/wp", "plugin", "install", presets[application_slug], "--activate", "--path=" + str(webroot)], timeout=180)
@@ -1836,6 +1868,14 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
             pool.unlink(missing_ok=True)
         subprocess.run(["/usr/bin/systemctl", "reload", "php8.3-fpm"], capture_output=True, timeout=40)
         raise
+
+
+def php_with_private_arguments(owner, script, arguments, timeout=300):
+    # PHP CLI applications normally read argv. Populate their in-process argv
+    # from a private pipe so database/admin passwords never enter /proc/cmdline.
+    bootstrap = '$argv=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR); $argc=count($argv); $_SERVER["argv"]=$argv; $_SERVER["argc"]=$argc; require $argv[0];'
+    return run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/bin/php", "-r", bootstrap],
+               json.dumps([str(script), *arguments]), timeout=timeout)
 
 
 def application_install(payload):
@@ -1905,7 +1945,7 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
             data_dir = Path(account.pw_dir) / "nextcloud-data" / domain
             data_dir.mkdir(mode=0o750, parents=True, exist_ok=False); os.chown(data_dir, account.pw_uid, account.pw_gid)
             occ = ["/usr/sbin/runuser", "-u", owner, "--", "/usr/bin/php", str(webroot / "occ")]
-            run(occ + ["maintenance:install", "--database=mysql", "--database-host=localhost", "--database-name=" + db_name, "--database-user=" + db_user, "--database-pass=" + db_password, "--admin-user=" + admin_user, "--admin-pass=" + admin_password, "--data-dir=" + str(data_dir), "--no-interaction"], timeout=300)
+            php_with_private_arguments(owner, webroot / "occ", ["maintenance:install", "--database=mysql", "--database-host=localhost", "--database-name=" + db_name, "--database-user=" + db_user, "--database-pass=" + db_password, "--admin-user=" + admin_user, "--admin-pass=" + admin_password, "--data-dir=" + str(data_dir), "--no-interaction"], timeout=300)
             run(occ + ["config:system:set", "trusted_domains", "1", "--value=" + domain], timeout=60)
             run(occ + ["config:system:set", "overwrite.cli.url", "--value=https://" + domain], timeout=60)
             run(occ + ["config:system:set", "overwriteprotocol", "--value=https"], timeout=60)
@@ -1917,7 +1957,7 @@ php_admin_value[open_basedir] = /home/{owner}:/tmp:/usr/share/php
         else:
             prefix = "mp" + token[:5] + "_"
             cli = ["/usr/sbin/runuser", "-u", owner, "--", "/usr/bin/php", str(webroot / "installation" / "joomla.php"), "install", "--no-interaction", "--site-name=" + title, "--admin-user=" + title, "--admin-username=" + admin_user, "--admin-password=" + admin_password, "--admin-email=" + admin_email, "--db-type=mysqli", "--db-host=localhost", "--db-user=" + db_user, "--db-pass=" + db_password, "--db-name=" + db_name, "--db-prefix=" + prefix]
-            run(cli, timeout=300)
+            php_with_private_arguments(owner, webroot / "installation" / "joomla.php", cli[6:], timeout=300)
             manifest = (webroot / "administrator" / "manifests" / "files" / "joomla.xml").read_text(encoding="utf-8", errors="ignore")
             match = re.search(r"<version>\s*([^<]+)", manifest); version = match.group(1).strip() if match else release.get("tag_name", "installed")
         grant_panel_access(account, webroot)

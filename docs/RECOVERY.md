@@ -38,7 +38,7 @@ and test against your storage provider before relying on it.
    imports, external jobs and direct database writes not managed by MassPanel.
 4. Run `masspanel-recovery backup --maintenance-window`. The tool pauses known
    writers, captures a logical SQL dump and consistent panel SQLite copy, records
-   package versions and identities, and snapshots mail stores/configuration in
+   package versions and identities, and snapshots the complete `/var/lib/masspanel` state, mail stores/configuration in
    the same window. It restarts previously active services even after a failure.
 5. Retain the exact snapshot ID. The command reads repository data for integrity
    verification. This does **not** prove that mail and databases can be restored.
@@ -64,7 +64,10 @@ IDs and memberships after resolving collisions.
 With application writers stopped, restore reviewed configuration, client homes,
 Gromox stores, SQL databases/grants and the consistent `current/panel.sqlite`
 copy. Copy that SQLite file to the panel's database location with correct
-ownership; do not reuse stale WAL/SHM files. Inspect hostname/IP-specific settings,
+ownership; do not reuse stale WAL/SHM files. After restoring MariaDB system
+tables/grants, run `mariadb -e "FLUSH PRIVILEGES"` before starting the mail
+services; otherwise cached destination grants can reject the restored service
+passwords. Confirm `gromox-istore` and the configured mail services are healthy. Inspect hostname/IP-specific settings,
 TLS keys, DNS and service credentials before starting services. Follow the
 [upstream Grommunio recovery procedure](https://docs.grommunio.com/guides/backup-restore/)
 for matching directory rows and mailbox stores. The snapshot alone does not

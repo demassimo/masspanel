@@ -16,17 +16,17 @@ compatible software only. Complete licence texts are retained in
 | grommunio DAV | runtime commit `752697a` / reference 1.7 | CalDAV and CardDAV | AGPL-3.0 | Runtime and reference source archives |
 | SnappyMail | 2.38.2 | Optional legacy webmail installer | AGPL-3.0 | Unmodified upstream archive containing its licence |
 | AdminNeo | 5.7.0 | MariaDB browser with separate MassPanel authentication configuration | Apache-2.0 or GPL-2.0 | Upstream archive plus Apache-2.0 text |
-| FileBrowser Quantum | 1.5.3-stable | Per-account file manager using proxy authentication | Apache-2.0 | Exact upstream binary plus Apache-2.0 text |
+| FileBrowser Quantum | 2.1.0-stable | Per-account file manager using proxy authentication | Apache-2.0 | Exact upstream binary plus Apache-2.0 text |
 | WordPress | Stable selected by WP-CLI | Optional per-domain CMS | GPL-2.0-or-later | Downloaded from WordPress with upstream notices intact |
-| WP-CLI | Pinned installer release | WordPress lifecycle manager | MIT | Upstream PHAR |
+| WP-CLI | 2.12.0 | WordPress lifecycle manager | MIT | Upstream PHAR |
 | React / React DOM | 19.3.1 | MassPanel browser interface | MIT | Package lock and included MIT texts |
 | Lucide | 1.8.0 | Interface icons | ISC | Vendored source with ISC text |
-| Flask | 3.1.2 | HTTP API | BSD-3-Clause | Exact private-environment requirement |
+| Flask | 3.1.3 | HTTP API | BSD-3-Clause | Exact private-environment requirement |
 | Argon2-cffi | 25.1.0 | Password hashing | MIT | Exact private-environment requirement |
 | Gunicorn | 23.0.0 | WSGI server | MIT | Exact private-environment requirement |
 | psutil | 7.0.0 | Resource metrics | BSD-3-Clause | Exact private-environment requirement |
-| cryptography | 45.0.6 | Signature verification | Apache-2.0 or BSD-3-Clause | Exact private-environment requirement |
-| dnspython | 2.8.0 | Imported DNS zone parsing | ISC | Exact private-environment requirement |
+| cryptography | 51.0.1 | Signature verification | Apache-2.0 or BSD-3-Clause | Exact private-environment requirement |
+| dnspython | 2.9.2 | Imported DNS zone parsing | ISC | Exact private-environment requirement |
 | imapsync | 2.314 / commit `8895966244fb161cc68f2c8427a8f6326a7f2ab0` | Optional verified mail migration; modified APPEND flag handling | NLPL | Pinned hash in installer; original and modified source and notices installed with the tool |
 
 ## MassPanel modifications to AGPL software

@@ -86,7 +86,7 @@ systemctl restart masspanel
 systemctl reload nginx
 systemctl enable masspanel nginx >/dev/null
 if test -x "$stage/deploy/install-mail-security.sh"; then
-  "$stage/deploy/install-mail-security.sh"
+  MASSPANEL_STAGE_DIR="$stage" "$stage/deploy/install-mail-security.sh"
 fi
 if test -x "$stage/deploy/install-updater.sh"; then
   MASSPANEL_STAGE_DIR="$stage" "$stage/deploy/install-updater.sh"
@@ -98,3 +98,5 @@ systemctl daemon-reload
 systemctl enable --now masspanel-operations.timer
 
 install -m 0755 -o root -g root "$stage/tools/recovery.py" /usr/local/sbin/masspanel-recovery
+
+MASSPANEL_STAGE_DIR="$stage" bash "$stage/deploy/install-filebrowser.sh"

@@ -17,6 +17,14 @@ helper = module('helper_recovery_test', ROOT / 'backend/helper.py')
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_backup_includes_complete_panel_state_and_stops_socket_activation(self):
+        self.assertIn('/var/lib/masspanel', recovery.REQUIRED)
+        def command(args,**kwargs):
+            value = 'grommunio-admin-api.socket loaded active listening' if '--type=socket' in args else 'grommunio-admin-api.service loaded active running' if '--type=service' in args else ''
+            return subprocess.CompletedProcess(args,0,stdout=value)
+        with patch.object(recovery,'command',side_effect=command):
+            self.assertEqual(recovery.active_writers(),['grommunio-admin-api.socket','grommunio-admin-api.service'])
+
     def test_backup_requires_maintenance_window(self):
         with patch.object(recovery, 'paths', return_value=['/home']), patch.object(recovery, 'restic') as command:
             with self.assertRaises(ValueError): recovery.backup({'repository': '/srv/backups'})
