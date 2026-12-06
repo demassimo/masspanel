@@ -1,5 +1,7 @@
 # Path from public beta to a broadly usable MassPanel release
 
+**Current decision: remain beta.** See the [commercial readiness assessment](COMMERCIAL_READINESS.md) for verified fixes, native recovery/update evidence and remaining launch gates.
+
 MassPanel should be straightforward to install, operate, recover and upgrade on
 all four target OS families. The release requirement includes Grommunio on every
 platform. Existing production servers are excluded from development testing.

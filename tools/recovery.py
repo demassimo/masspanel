@@ -20,9 +20,9 @@ import time
 
 CONFIG = Path('/etc/masspanel/recovery.json')
 STATE = Path('/var/lib/masspanel-recovery')
-REQUIRED = ('/etc/masspanel', '/var/lib/masspanel/masspanel.db', '/var/lib/gromox', '/etc/gromox', '/home')
+REQUIRED = ('/etc/masspanel', '/var/lib/masspanel', '/var/lib/gromox', '/etc/gromox', '/home')
 OPTIONAL = ('/etc/nginx', '/etc/php', '/etc/php-fpm.d', '/etc/postfix', '/etc/rspamd', '/var/lib/rspamd/dkim', '/etc/dovecot', '/etc/bind', '/var/lib/bind', '/etc/named.conf', '/var/named', '/etc/letsencrypt', '/etc/cron.d', '/var/spool/cron', '/etc/passwd', '/etc/shadow', '/etc/group', '/etc/gshadow', '/etc/subuid', '/etc/subgid', '/etc/grommunio-admin-api', '/etc/grommunio-web', '/etc/grommunio-common', '/etc/masspanel-updater', '/var/spool/postfix', '/var/lib/grommunio-web', '/var/lib/masspanel-wordpress')
-SERVICE = re.compile(r'^(?:masspanel(?:-operations|-updater|-system-mail-sorter)?|nginx|apache2|httpd|php[0-9.]*-fpm|php-fpm|gromox-[a-z-]+|grommunio-[a-z-]+|postfix(?:@[-a-z0-9]*)?|dovecot|cron|crond)\.service$')
+SERVICE = re.compile(r'^(?:masspanel(?:-operations|-updater|-system-mail-sorter|-filebrowser)?|nginx|apache2|httpd|php[0-9.]*-fpm|php-fpm|gromox-[a-z-]+|grommunio-[a-z-]+|postfix(?:@[-a-z0-9]*)?|dovecot|cron|crond)\.service$')
 
 
 def private_file(path):
@@ -66,11 +66,15 @@ def active_writers():
         raise ValueError('Wait for active imports to finish before a recovery backup.')
     timers = command(['systemctl', 'list-units', '--type=timer', '--state=active', '--no-legend', '--plain'], capture_output=True, text=True, timeout=30).stdout
     owned_timers = [line.split()[0] for line in timers.splitlines() if line.split() and line.split()[0].startswith('masspanel-')]
-    return owned_timers + [unit for unit in units if SERVICE.fullmatch(unit)]
+    sockets = command(["systemctl", "list-units", "--type=socket", "--state=active", "--no-legend", "--plain"], capture_output=True, text=True, timeout=30).stdout
+    owned_sockets = [line.split()[0] for line in sockets.splitlines() if line.split() and re.fullmatch(r"(?:masspanel|grommunio|gromox)[-a-z0-9]*\.socket", line.split()[0])]
+    return owned_timers + owned_sockets + [unit for unit in units if SERVICE.fullmatch(unit)]
 
 
 def paths():
     missing = [path for path in REQUIRED if not Path(path).exists()]
+    if not Path('/var/lib/masspanel/masspanel.db').is_file():
+        missing.append('/var/lib/masspanel/masspanel.db')
     if missing:
         raise ValueError('Incomplete full-hosting installation: ' + ', '.join(missing))
     return list(REQUIRED) + [path for path in OPTIONAL if Path(path).exists()]

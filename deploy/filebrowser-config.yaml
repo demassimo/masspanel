@@ -1,8 +1,12 @@
-server:
+http:
+  trustProxyHeaders: true
   port: 8091
   socket: "/run/masspanel-filebrowser/filebrowser.sock"
   baseURL: "/file-tool"
-  database: "/var/lib/masspanel/filebrowser/filebrowser.db"
+server:
+  disableUpdateCheck: true
+  database:
+    path: "/var/lib/masspanel/filebrowser/filebrowser.sqlite"
   cacheDir: "/var/lib/masspanel/filebrowser/cache"
   logging:
     - levels: "info|warning|error"
@@ -13,6 +17,12 @@ server:
         defaultEnabled: true
         defaultUserScope: "/"
         createUserDir: true
+        defaultPermissions:
+          view: true
+          download: true
+          modify: true
+          create: true
+          delete: true
 auth:
   tokenExpirationHours: 8
   methods:
@@ -38,12 +48,8 @@ userDefaults:
     permissions:
       api: false
       admin: false
-      modify: true
       share: false
       realtime: false
-      delete: true
-      create: true
-      download: true
     lockPassword: true
     disableSettings: false
     loginMethod: "proxy"

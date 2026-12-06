@@ -26,7 +26,10 @@ def write_status(**values):
 def current_version(): return CURRENT.read_text().strip() if CURRENT.is_file() else "unknown"
 def version_key(value):
     match=re.match(r"^(\d{4})\.(\d{2})\.(\d{2})(?:\.(\d+))?",value)
-    return tuple(map(int,match.groups(default="0"))) if match else (0,0,0,0)
+    numeric = tuple(map(int,match.groups(default="0"))) if match else (0,0,0,0)
+    suffix = value.split("-",1)[1] if "-" in value else ""
+    parts = tuple((0,int(part)) if part.isdigit() else (1,part) for part in re.split(r"[.-]",suffix))
+    return (*numeric, not bool(suffix), parts)
 def semver_key(value):
     parts=str(value).split(".")
     return tuple(int(part) if part.isdigit() else 0 for part in (parts+["0","0","0"])[:3])
@@ -85,7 +88,7 @@ def safe_extract(archive,destination):
 def backup(version):
     backups=ROOT/"backups"; backups.mkdir(mode=0o700,parents=True,exist_ok=True)
     path=backups/f"{version}-{dt.datetime.now().strftime('%Y%m%d%H%M%S')}.tar.gz"
-    candidates=["/etc/systemd/system/masspanel-operations.service","/etc/systemd/system/masspanel-operations.timer","/usr/local/sbin/masspanel-recovery","/opt/masspanel","/etc/masspanel","/var/lib/masspanel/masspanel.db","/opt/masspanel-updater/current","/etc/masspanel-updater","/usr/local/sbin/masspanel-update","/usr/local/libexec/masspanel-helper","/usr/local/libexec/masspanel-system-mail-sorter","/etc/systemd/system/masspanel.service","/etc/systemd/system/masspanel-updater.service","/etc/systemd/system/masspanel-updater.timer","/etc/nginx/sites-available/masspanel","/etc/nginx/sites-available/masspanel-panel-host","/etc/nginx/sites-enabled/masspanel","/etc/nginx/sites-enabled/masspanel-panel-host","/etc/nginx/snippets/masspanel-tools.conf"]
+    candidates=["/usr/local/bin/masspanel-filebrowser","/var/lib/masspanel/filebrowser","/etc/systemd/system/masspanel-filebrowser.service","/etc/fail2ban","/etc/postfix","/etc/rspamd","/var/lib/rspamd/dkim","/etc/clamav","/etc/grommunio-common/nginx/locations.d","/usr/share/grommunio-web/server/includes/core/class.webappauthentication.php","/usr/share/doc/masspanel","/usr/share/masspanel/source","/var/www/masspanel-default","/usr/local/libexec/masspanel-write-runtime-lock","/usr/local/libexec/masspanel-fail2ban-ignore","/etc/systemd/system/masspanel-system-mail-sorter.service","/etc/systemd/system/masspanel-system-mail-sorter.timer","/etc/nginx/snippets/masspanel-source-offer.conf","/etc/systemd/system/masspanel-operations.service","/etc/systemd/system/masspanel-operations.timer","/usr/local/sbin/masspanel-recovery","/opt/masspanel","/etc/masspanel","/var/lib/masspanel/masspanel.db","/opt/masspanel-updater/current","/etc/masspanel-updater","/usr/local/sbin/masspanel-update","/usr/local/libexec/masspanel-helper","/usr/local/libexec/masspanel-system-mail-sorter","/etc/systemd/system/masspanel.service","/etc/systemd/system/masspanel-updater.service","/etc/systemd/system/masspanel-updater.timer","/etc/nginx/sites-available/masspanel","/etc/nginx/sites-available/masspanel-panel-host","/etc/nginx/sites-enabled/masspanel","/etc/nginx/sites-enabled/masspanel-panel-host","/etc/nginx/snippets/masspanel-tools.conf"]
     database = Path('/var/lib/masspanel/masspanel.db')
     existing=[item.lstrip("/") for item in candidates if item != str(database) and (Path(item).exists() or Path(item).is_symlink())]
     with tempfile.TemporaryDirectory(prefix='rollback-db-', dir=ROOT) as directory:
@@ -100,6 +103,7 @@ def restore(snapshot):
     operations_active = run(["/usr/bin/systemctl", "is-active", "--quiet", "masspanel-operations.timer"], check=False).returncode == 0
     run(["/usr/bin/systemctl","stop","masspanel-operations.timer","masspanel-operations.service"],check=False)
     run(["/usr/bin/systemctl","stop","masspanel"],check=False)
+    run(["/usr/bin/systemctl","stop","masspanel-filebrowser"],check=False)
     with tarfile.open(snapshot, 'r:gz') as archive:
         names = set(archive.getnames())
     for optional in ('/etc/systemd/system/masspanel-operations.service', '/etc/systemd/system/masspanel-operations.timer', '/usr/local/sbin/masspanel-recovery'):
@@ -107,16 +111,18 @@ def restore(snapshot):
     for suffix in ('-wal', '-shm'): Path('/var/lib/masspanel/masspanel.db' + suffix).unlink(missing_ok=True)
     # These two release-owned trees are replaced wholesale so files introduced
     # by a failed release cannot survive the rollback.
-    for owned in (Path("/opt/masspanel"),Path("/opt/masspanel-updater/current")):
+    for owned in (Path("/opt/masspanel"),Path("/opt/masspanel-updater/current"),Path("/var/lib/masspanel/filebrowser")):
         if owned.is_dir() and not owned.is_symlink(): shutil.rmtree(owned)
     run(["/usr/bin/tar","--acls","--xattrs","--numeric-owner","-xzf",str(snapshot),"-C","/"],timeout=1800)
     run(["/usr/bin/systemctl","daemon-reload"]); run(["/usr/sbin/nginx","-t"]); run(["/usr/bin/systemctl","restart","masspanel","nginx"])
+    if Path("/etc/systemd/system/masspanel-filebrowser.service").exists():
+        run(["/usr/bin/systemctl","restart","masspanel-filebrowser"])
     if operations_active and Path('/etc/systemd/system/masspanel-operations.timer').exists():
         run(['/usr/bin/systemctl', 'start', 'masspanel-operations.timer'])
 def healthcheck():
     run(["/opt/masspanel/venv/bin/python","-m","py_compile","/opt/masspanel/backend/app.py","/usr/local/libexec/masspanel-helper","/opt/masspanel/backend/scheduled_backup.py"])
     run(["/usr/sbin/nginx","-t"])
-    for service in ("masspanel", "nginx"):
+    for service in ("masspanel", "nginx", "masspanel-filebrowser"):
         run(["/usr/bin/systemctl","is-active","--quiet",service])
     run(["/usr/bin/curl","--fail","--silent","--show-error","--max-time","15","http://127.0.0.1:8100/api/live"])
     if not Path("/opt/masspanel/frontend/index.html").is_file(): raise RuntimeError("Frontend entrypoint is missing.")
@@ -131,6 +137,8 @@ def apply(manifest=None):
     manifest,available=(check() if manifest is None else (manifest,True)); version,artifact=verify_manifest(manifest)
     if not available: return
     operations_active = run(["/usr/bin/systemctl", "is-active", "--quiet", "masspanel-operations.timer"], check=False).returncode == 0
+    panel_active = run(["/usr/bin/systemctl", "is-active", "--quiet", "masspanel"], check=False).returncode == 0
+    files_active = run(["/usr/bin/systemctl", "is-active", "--quiet", "masspanel-filebrowser"], check=False).returncode == 0
     work=Path(tempfile.mkdtemp(prefix="masspanel-update-",dir=str(ROOT))); snapshot=None
     try:
         write_status(state="downloading",available_version=version,message="Downloading signed release.")
@@ -138,6 +146,8 @@ def apply(manifest=None):
         release=work/"release"; release.mkdir(); safe_extract(archive,release)
         if (release/"VERSION").read_text().strip()!=version or not (release/"deploy/update.sh").is_file(): raise RuntimeError("Release contents do not match the signed version.")
         run(["/usr/bin/systemctl","stop","masspanel-operations.timer","masspanel-operations.service"],check=False)
+        run(["/usr/bin/systemctl","stop","masspanel"])
+        run(["/usr/bin/systemctl","stop","masspanel-filebrowser"])
         write_status(state="backing_up",message="Creating rollback snapshot."); snapshot=backup(current_version())
         write_status(state="installing",message="Applying release while the panel is stopped.",snapshot=str(snapshot))
         run(["/usr/bin/systemctl","stop","masspanel"])
@@ -157,6 +167,9 @@ def apply(manifest=None):
             except Exception as rollback_exc: write_status(state="rollback_failed",message=f"Update failed: {exc}; rollback also failed: {rollback_exc}",snapshot=str(snapshot)); raise
         raise
     finally:
+        if snapshot is None:
+            if panel_active: run(["/usr/bin/systemctl", "start", "masspanel"], check=False)
+            if files_active: run(["/usr/bin/systemctl", "start", "masspanel-filebrowser"], check=False)
         if operations_active and Path('/etc/systemd/system/masspanel-operations.timer').exists():
             run(['/usr/bin/systemctl','start','masspanel-operations.timer'],check=False)
         shutil.rmtree(work,ignore_errors=True)
@@ -180,4 +193,9 @@ def main():
             if available and bool(cfg.get("automatic_updates",False)): apply(manifest)
 if __name__=="__main__":
     try: main()
-    except Exception as exc: write_status(state="failed",message=str(exc)); print(f"masspanel-update: {exc}",file=sys.stderr); raise SystemExit(1)
+    except Exception as exc:
+        try: state=json.loads(STATUS.read_text()).get("state")
+        except (OSError,ValueError): state=None
+        if state not in {"rolled_back","rollback_failed"}: write_status(state="failed",message=str(exc))
+        print(f"masspanel-update: {exc}",file=sys.stderr)
+        raise SystemExit(1)

@@ -2214,7 +2214,7 @@ function Audit() {
 const THIRD_PARTY_COMPONENTS = [
   { name: 'MassPanel', version: 'Current release', purpose: 'Hosting control panel and installer', license: 'MassPanel Hosting License 1.0', status: 'Deployed · source available', source: '/masspanel-corresponding-source.tar.gz' },
   { name: 'AdminNeo', version: '5.7.0', purpose: 'Integrated MariaDB browser and editor', license: 'Apache-2.0 or GPL-2.0', status: 'Deployed · MassPanel SSO', source: 'https://github.com/adminneo-org/adminneo' },
-  { name: 'FileBrowser Quantum', version: '1.5.3-stable', purpose: 'Advanced hosting file manager', license: 'Apache-2.0', status: 'Deployed · MassPanel SSO', source: 'https://github.com/gtsteffaniak/filebrowser' },
+  { name: 'FileBrowser Quantum', version: '2.1.0-stable', purpose: 'Advanced hosting file manager', license: 'Apache-2.0', status: 'Deployed · MassPanel SSO', source: 'https://github.com/gtsteffaniak/filebrowser' },
   { name: 'Gromox', version: '3.9', purpose: 'Primary groupware store, IMAP and EWS backend', license: 'AGPL-3.0-or-later', status: 'Deployed', source: 'https://github.com/grommunio/gromox/tree/gromox-3.9' },
   { name: 'grommunio Web', version: 'f26f375c3', purpose: 'Primary webmail and groupware client', license: 'AGPL-3.0-or-later', status: 'Deployed · modified by MassPanel', source: '/masspanel-corresponding-source.tar.gz' },
   { name: 'WordPress', version: 'Stable', purpose: 'Optional website application', license: 'GPL-2.0-or-later', status: 'Installed on demand', source: 'https://wordpress.org/download/source/' },
