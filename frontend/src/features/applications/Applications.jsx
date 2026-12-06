@@ -1,11 +1,17 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { api } from '../../lib/api.js';
 import { asArray } from '../../lib/asArray.js';
 import { useEffect } from 'react';
+import ContextTabs from '../../components/ui/ContextTabs.jsx';
+import { InstalledApplications } from './InstalledApplications.jsx';
+import { WordPressDiscovery } from './WordPressDiscovery.jsx';
 import { InstallWordPress } from './InstallWordPress.jsx';
 export function Applications({
   session
 }) {
+  const [view, setView] = useState('installed');
+  const [discovery, setDiscovery] = useState(null);
+  const [scanning, setScanning] = useState(false);
   const [apps, setApps] = useState([]);
   const [domains, setDomains] = useState([]);
   const [open, setOpen] = useState(false);
@@ -15,16 +21,29 @@ export function Applications({
   const [category, setCategory] = useState('All');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(null);
-  const load = () => api('/apps').then(data => {
+  const load = useCallback(() => api('/apps').then(data => {
     const nextCatalog = asArray(data?.catalog);
     setApps(asArray(data?.apps));
+    setDiscovery(data?.discovery || null);
     setDomains(asArray(data?.available_domains));
     setCatalog(nextCatalog);
     setSelectedApp(current => current || nextCatalog[0] || null);
-  }).catch(x => setError(x.message));
+  }).catch(x => setError(x.message)), []);
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
+  useEffect(() => {
+    if (!discovery?.enabled || !discovery.pending) return;
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, [load, discovery?.enabled, discovery?.pending]);
+  async function scan() {
+    setScanning(true); setError('');
+    try {
+      const result = await api('/apps/discover', { method: 'POST', csrf: session.csrf, body: '{}' });
+      setDiscovery(result.discovery);
+    } catch (e) { setError(e.message); } finally { setScanning(false); }
+  }
   async function act(item, action) {
     setBusy(`${item.id}-${action}`);
     setError('');
@@ -68,8 +87,13 @@ export function Applications({
     setOpen(true);
   };
   return <>
-      <header className="page-header app-page-header"><div><h1>App Installer</h1><p>Deploy and manage popular self-hosted applications.</p></div><button className="primary" onClick={() => chooseApplication(catalog[0])} disabled={!domains.length || !catalog.length}>Install application</button></header>
+      <header className="page-header app-page-header"><div><h1>Applications</h1><p>Manage existing websites or install something new.</p></div><button className="primary" onClick={() => chooseApplication(catalog[0])} disabled={!domains.length || !catalog.length}>Install application</button></header>
       {error && <div className="form-error">{error}</div>}
+      <ContextTabs label="Application views" value={view} onChange={setView} items={[{ id: 'installed', label: `Installed (${apps.length})` }, { id: 'catalog', label: 'Install new' }]} />
+      {view === 'installed' ? <>
+        <WordPressDiscovery discovery={discovery} scanning={scanning} scan={scan} />
+        <InstalledApplications apps={apps} session={session} busy={busy} act={act} openAsAdministrator={openAsAdministrator} />
+      </> : <>
       <section className="app-catalog-toolbar"><label className="search-box"><span>⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search applications…" /></label><div className="app-categories">{categories.map(item => <button key={item} className={`app-category ${category === item ? 'active' : ''}`} onClick={() => setCategory(item)}>{item}</button>)}</div></section>
       {category === 'All' && !search && catalog.find(item => item.featured) && (() => {
       const item = catalog.find(entry => entry.featured);
@@ -79,7 +103,7 @@ export function Applications({
         {visibleCatalog.map(item => <article className="app-catalog-row" key={item.slug}><span className="app-table-name"><i className={`app-logo ${item.slug} small`}>{item.icon}</i><b>{item.name}</b></span><span className="app-category-badge">{item.category}</span><p className="app-catalog-description">{item.summary}</p><span className="app-requirements">{item.requirements}</span><button className="secondary" onClick={() => chooseApplication(item)} disabled={!domains.length}>Install</button></article>)}
         {!visibleCatalog.length && <div className="empty">No applications match this search.</div>}
       </section>
-      <section className="table-area installed-apps"><div className="section-heading"><div><h2>Installed applications</h2><p>{apps.length} managed installation{apps.length === 1 ? '' : 's'}</p></div></div><div className="table-wrap"><table><thead><tr><th>Application</th><th>Website</th>{session.role === 'admin' && <th>Owner</th>}<th>Version</th><th>State</th><th>Installed</th><th></th></tr></thead><tbody>{apps.map(item => <tr key={item.id}><td><span className="app-table-name"><i className={`app-logo ${item.application_slug || 'wordpress'} small`}>{item.catalog?.icon || 'W'}</i><b>{item.catalog?.name || 'Application'}</b></span></td><td><a href={`https://${item.domain}`} target="_blank" rel="noreferrer">{item.domain}</a></td>{session.role === 'admin' && <td>{item.owner}</td>}<td>{item.version}</td><td><span className="status"><i />{item.maintenance ? 'Maintenance' : 'Active'}</span></td><td>{item.installed_at}</td><td className="app-actions">{item.catalog?.engine === 'wordpress' ? <button className="secondary" disabled={busy === `${item.id}-impersonate`} onClick={() => openAsAdministrator(item)}>{busy === `${item.id}-impersonate` ? 'Opening…' : 'Open admin'}</button> : <a className="secondary" href={`https://${item.domain}${item.catalog?.admin_path || '/'}`} target="_blank" rel="noreferrer">Open admin</a>}{item.catalog?.engine !== 'joomla' && <><button className="secondary" disabled={busy === `${item.id}-update`} onClick={() => act(item, 'update')}>Update</button><button className="secondary" disabled={busy?.startsWith(`${item.id}-`)} onClick={() => act(item, item.maintenance ? 'maintenance_off' : 'maintenance_on')}>{item.maintenance ? 'Go live' : 'Maintenance'}</button></>}</td></tr>)}</tbody></table>{!apps.length && <div className="empty">No applications installed yet. Choose a fresh website from the catalog.</div>}</div></section>
+      </>}
       {open && selectedApp && <InstallWordPress session={session} domains={domains} application={selectedApp} onClose={() => setOpen(false)} onDone={() => {
       setOpen(false);
       load();

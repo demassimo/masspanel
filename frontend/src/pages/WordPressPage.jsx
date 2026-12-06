@@ -13,7 +13,7 @@ export default function WordPressPage({ session }) {
   const [busy, setBusy] = useState(false);
   async function loadSites() {
     setBusy(true); setMessage('');
-    try { const data = await api('/apps'); setApps(data.apps.filter(item => item.catalog?.engine === 'wordpress')); }
+    try { const data = await api('/apps'); setApps(data.apps.filter(item => item.catalog?.engine === 'wordpress' && item.status === 'active' && !item.suspended)); }
     catch (e) { setMessage(e.message); } finally { setBusy(false); }
   }
   async function action(action, snapshot) {

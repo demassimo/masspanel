@@ -1,0 +1,6 @@
+export function WordPressDiscovery({ discovery, scanning, scan }) {
+  if (!discovery) return null;
+  return <section className="section-heading" aria-label="WordPress discovery"><div><h2>WordPress discovery</h2><p role="status">{!discovery.enabled ? 'Automatic discovery is paused in Maintenance.' : discovery.pending ? `${discovery.pending} website${discovery.pending === 1 ? '' : 's'} queued. Results refresh automatically; the worker runs every minute.` : `${discovery.checked} of ${discovery.total} websites checked. Existing sites are checked again automatically.`}</p><small>Detects WordPress in registered website roots. Keeps existing files, accounts and passwords.</small>
+    {discovery.issues?.length > 0 && <details className="resource-disclosure"><summary>{discovery.issues.length} website inspection issue{discovery.issues.length === 1 ? '' : 's'}</summary>{discovery.issues.map(issue => <p key={issue.domain}><b>{issue.domain}</b>: {issue.detail}</p>)}</details>}</div>
+    <button className="secondary" disabled={scanning || !discovery.enabled || discovery.pending > 0} onClick={scan}>{scanning || (discovery.enabled && discovery.pending > 0) ? 'Scan queued…' : 'Scan websites'}</button></section>;
+}

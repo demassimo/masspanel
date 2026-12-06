@@ -1,0 +1,1 @@
+import{j as r}from"./index-BrM7bDYH.js";function n({items:e,current:s}){return r.jsx("nav",{className:"feature-tabs","aria-label":"Section views",children:e.map(a=>r.jsx("a",{href:a.href,"aria-current":s===a.id?"page":void 0,children:a.label},a.id))})}export{n as F};
