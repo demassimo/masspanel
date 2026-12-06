@@ -1,0 +1,1 @@
+export const ADMIN_PAGES = ['overview', 'analytics', 'imports', 'users', 'websites', 'apps', 'tools', 'store', 'files', 'databases', 'backups', 'dns', 'email', 'security', 'firewall', 'storage', 'updates', 'ssl', 'tickets', 'audit', 'licenses', 'account', 'operations', 'automation', 'settings'];

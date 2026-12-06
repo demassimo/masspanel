@@ -1,0 +1,15 @@
+@layer legacy ;
+:root {
+  --mp-navy: #10223e;
+  --mp-navy-raised: #1d3d68;
+  --mp-blue: #065af5;
+  --mp-blue-dark: #0446c2;
+  --mp-text: #142139;
+  --mp-muted: #526071;
+  --mp-line: #dce3ed;
+  --mp-soft: #f7f9fc;
+  --mp-green: #18824b;
+  --mp-radius: 8px;
+  --mp-space: 8px;
+  --mp-font: Arial,Helvetica,sans-serif;
+}

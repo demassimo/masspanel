@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../legacy.jsx';
+import { api } from '../lib/api.js';
 import '../operations.css';
 import '../analytics.css';
 import ActivityAtlas from '../analytics/ActivityAtlas.jsx';
@@ -31,7 +31,7 @@ function Trend({ points, field, label, bucket }) {
   </svg>;
 }
 
-export default function AnalyticsPage({ session }) {
+export default function AnalyticsPage({ session, view = 'traffic' }) {
   const [window, setWindow] = useState('24h');
   const [data, setData] = useState(null);
   const [atlas, setAtlas] = useState(null);
@@ -64,15 +64,16 @@ export default function AnalyticsPage({ session }) {
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   const latest = data?.latest;
-  return <section className="operations-page analytics-page"><header className="atlas-page-heading"><div><h1>Server analytics</h1><p>Explore activity. Follow the evidence.</p></div><div className="ops-actions atlas-toolbar"><label>Time range <select aria-label="Time range" value={window} onChange={e => setWindow(e.target.value)}><option value="1h">Last hour</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select></label><button onClick={() => setRevision(n => n + 1)}>Refresh analytics</button></div></header>
+  return <section className="operations-page analytics-page"><header className="atlas-page-heading"><div><h1>{{traffic:'Website analytics',resources:'Server resources',activity:'Activity atlas',crypto:'Connection security'}[view]}</h1><p>Explore activity. Follow the evidence.</p></div><div className="ops-actions atlas-toolbar"><label>Time range <select aria-label="Time range" value={window} onChange={e => setWindow(e.target.value)}><option value="1h">Last hour</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select></label><button onClick={() => setRevision(n => n + 1)}>Refresh analytics</button></div></header>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {!data && !error ? <p role="status">Loading analytics…</p> : null}
-    <WebsiteAnalytics window={window} revision={revision} />
+    {view==='traffic'?<WebsiteAnalytics window={window} revision={revision}/>:null}
     {data ? <>
       <p className="atlas-freshness" role="status">{latest ? `Last sample: ${date(latest.stamp)}. ${data.stale ? 'Measurements are stale; check the monitoring worker.' : 'Monitoring is current.'}` : 'No measurements yet. The monitoring worker collects about once a minute.'}</p>
-      <div className="analytics-grid atlas-resources">{[['CPU', percent(latest?.cpu_percent)], ['Memory', percent(latest?.memory_percent)], ['Root disk', percent(latest?.disk_percent)], ['Swap', percent(latest?.swap_percent)], ['Network received', rate(latest?.rx_bytes_sec)], ['Network sent', rate(latest?.tx_bytes_sec)]].map(([label, value]) => <article key={label}><h2>{label}</h2><strong className="analytics-value">{value}</strong>{['CPU', 'Memory', 'Root disk'].includes(label) ? <div className="atlas-meter"><i style={{ width: `${Math.min(100, Math.max(0, parseFloat(value) || 0))}%` }} /></div> : null}</article>)}</div>
-      {atlasError ? <p role="alert" className="form-error">{atlasError} Resource history is still available.</p> : atlas ? <ActivityAtlas atlas={atlas} window={window} session={session} onReload={() => setRevision(n => n + 1)} /> : <p role="status">Loading activity atlas…</p>}
-      <article className="atlas-surface"><h2>Resource watch</h2><p>Transparent thresholds based on the latest sample; these are observations, not predictions.</p><div className="atlas-watch">
+      {view==='resources'?<div className="analytics-grid atlas-resources">{[['CPU', percent(latest?.cpu_percent)], ['Memory', percent(latest?.memory_percent)], ['Root disk', percent(latest?.disk_percent)], ['Swap', percent(latest?.swap_percent)], ['Network received', rate(latest?.rx_bytes_sec)], ['Network sent', rate(latest?.tx_bytes_sec)]].map(([label, value]) => <article key={label}><h2>{label}</h2><strong className="analytics-value">{value}</strong>{['CPU', 'Memory', 'Root disk'].includes(label) ? <div className="atlas-meter"><i style={{ width: `${Math.min(100, Math.max(0, parseFloat(value) || 0))}%` }} /></div> : null}</article>)}</div>:null}
+      {view==='activity'?<>      {atlasError ? <p role="alert" className="form-error">{atlasError} Resource history is still available.</p> : atlas ? <ActivityAtlas atlas={atlas} window={window} session={session} onReload={() => setRevision(n => n + 1)} /> : <p role="status">Loading activity atlas…</p>}
+</>:null}
+      {view==='resources'?<>      <article className="atlas-surface"><h2>Resource watch</h2><p>Transparent thresholds based on the latest sample; these are observations, not predictions.</p><div className="atlas-watch">
         {[['CPU pressure', latest?.cpu_percent, 85, 'Sustained pressure may need investigation. Check the history below.'], ['Memory pressure', latest?.memory_percent, 85, 'Inspect workload and available memory before resizing.'], ['Root disk capacity', latest?.disk_percent, 80, 'Review disk use and backups before removing data.']].map(([label, value, threshold, detail]) => <div key={label}><h3>{label}</h3><strong>{value == null ? 'No sample' : data.stale ? 'Stale measurement' : value >= threshold ? 'Review usage' : 'Below threshold'}</strong><p>{percent(value)} · review at {threshold}%. {detail}</p></div>)}
       </div></article>
       <article className="ops-card"><h2>Resource history</h2><p>{data.sample_count} recorded samples. CPU peak {percent(data.peak_cpu)}; memory peak {percent(data.peak_memory)}. Gaps are not zero usage.</p><h3>CPU</h3><Trend points={data.points} bucket={data.bucket_seconds} field="cpu_percent" label="CPU" /><h3>Memory</h3><Trend points={data.points} bucket={data.bucket_seconds} field="memory_percent" label="Memory" /><div className="atlas-time-labels"><span>{data.points.length ? date(data.points[0].stamp) : 'No samples'}</span><span>{data.points.length ? date(data.points.at(-1).stamp) : ''}</span></div>
@@ -80,10 +81,12 @@ export default function AnalyticsPage({ session }) {
         <p>Seven-day retention on this server. Resource samples contain no visitor IPs, URLs, cookies or mail content. The activity atlas separately aggregates existing audit and mail-filter logs using local country lookup. Network rates exclude loopback and are host totals, not customer billing measurements.</p>
       </article>
       <article className="ops-card"><h2>Hosting inventory</h2><div className="ops-actions">{Object.entries(data.counts).map(([key, count]) => <span key={key}>{key === 'email_accounts' ? 'Mail records' : key}: <strong>{count}</strong></span>)}</div></article>
-      <article className="ops-card"><h2>Post-quantum readiness</h2><p>Hybrid key exchange helps protect compatible connections against future decryption. It does not make every key or client quantum-safe.</p><button disabled={busy} onClick={checkCrypto}>{busy ? 'Checking local connections…' : 'Check connections'}</button>
+</>:null}
+      {view==='crypto'?<>      <article className="ops-card"><h2>Post-quantum readiness</h2><p>Hybrid key exchange helps protect compatible connections against future decryption. It does not make every key or client quantum-safe.</p><button disabled={busy} onClick={checkCrypto}>{busy ? 'Checking local connections…' : 'Check connections'}</button>
         {data.crypto ? <><p>Checked {date(data.crypto.checked_at)} · {data.crypto.openssl}</p><div className="ops-row"><div><strong>SSH key exchange</strong><p>{data.crypto.ssh.algorithms.join(', ') || 'No supported hybrid algorithm found in effective configuration.'}</p></div><span className="ops-tag">{data.crypto.ssh.status}</span></div>
           {data.crypto.tls.map(item => <div className="ops-row" key={item.name}><div><strong>{item.name}</strong><p>{item.group || (item.status === 'unsupported' ? 'The distribution TLS library does not support ML-KEM. Use a validated OS with OpenSSL 3.5 or later.' : 'Hybrid handshake not verified. Check the service and its TLS settings.')}</p></div><span className="ops-tag">{item.status}</span></div>)}<p>{data.crypto.note}</p><p>Certificate, SSH identity, DKIM and release-signing key migration remains pending. Existing keys and client passwords are preserved.</p></> : <p>No crypto check recorded yet.</p>}
       </article>
+</>:null}
     </> : null}
   </section>;
 }

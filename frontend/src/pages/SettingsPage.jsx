@@ -1,2 +1,2 @@
-import { Settings } from '../legacy.jsx';
+import { Settings } from '../features/settings/Settings.jsx';
 export default Settings;

@@ -1,2 +1,2 @@
-import { DnsManager } from '../legacy.jsx';
+import { DnsManager } from '../features/dns/DnsManager.jsx';
 export default DnsManager;

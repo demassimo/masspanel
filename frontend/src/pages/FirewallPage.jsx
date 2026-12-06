@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, asArray } from '../legacy.jsx';
+import { api } from '../lib/api.js';
+import { asArray } from '../lib/asArray.js';
 import '../firewall.css';
 
 const EMPTY = { blocked:[], ignored:[], listeners:[], jails:[], fail2ban_banned:[], policy:{ bantime:3600, findtime:600, maxretry:5 } };

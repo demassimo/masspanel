@@ -1,0 +1,28 @@
+import { lazy } from 'react';
+export const pages = {
+  analytics: lazy(() => import('../features/analytics/AnalyticsWorkspace.jsx')),
+  imports: lazy(() => import('../pages/ImportsPage.jsx')),
+  account: lazy(() => import('../pages/AccountSecurityPage.jsx')),
+  operations: lazy(() => import('../pages/OperationsPage.jsx')),
+  automation: lazy(() => import('../pages/AutomationPage.jsx')),
+  overview: lazy(() => import('../pages/DashboardPage.jsx')),
+  users: lazy(() => import('../pages/UsersPage.jsx')),
+  websites: lazy(() => import('../pages/WebsitesPage.jsx')),
+  apps: lazy(() => import('../pages/WordPressPage.jsx')),
+  tools: lazy(() => import('../pages/HostingToolsPage.jsx')),
+  store: lazy(() => import('../pages/StorePage.jsx')),
+  files: lazy(() => import('../pages/FilesPage.jsx')),
+  databases: lazy(() => import('../pages/DatabasesPage.jsx')),
+  backups: lazy(() => import('../pages/BackupsPage.jsx')),
+  dns: lazy(() => import('../pages/DomainsPage.jsx')),
+  email: lazy(() => import('../pages/MailPage.jsx')),
+  security: lazy(() => import('../pages/MailSecurityPage.jsx')),
+  firewall: lazy(() => import('../pages/FirewallPage.jsx')),
+  storage: lazy(() => import('../pages/StoragePage.jsx')),
+  updates: lazy(() => import('../pages/UpdatesPage.jsx')),
+  ssl: lazy(() => import('../pages/CertificatesPage.jsx')),
+  tickets: lazy(() => import('../pages/SupportPage.jsx')),
+  audit: lazy(() => import('../pages/ActivityPage.jsx')),
+  licenses: lazy(() => import('../pages/OpenSourcePage.jsx')),
+  settings: lazy(() => import('../pages/SettingsPage.jsx'))
+};

@@ -1,3 +1,4 @@
+@layer legacy {
 .backup-schedule-form textarea {
   min-height: 76px;
   resize: vertical;
@@ -13,4 +14,6 @@
 
 @media (max-width: 650px) {
   .backup-token-field { grid-column: auto; }
+}
+
 }

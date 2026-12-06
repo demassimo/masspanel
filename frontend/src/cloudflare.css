@@ -1,3 +1,4 @@
+@layer legacy {
 .cloudflare-connection-form > h3 {
   margin: 20px 0 10px;
   font-size: 13px;
@@ -36,4 +37,6 @@
 @media (max-width: 520px) {
   .cloudflare-connections article { align-items: flex-start; flex-direction: column; }
   .cloudflare-connections article button { width: 100%; }
+}
+
 }

@@ -1,2 +1,2 @@
-import { Audit } from '../legacy.jsx';
+import { Audit } from '../features/security/Audit.jsx';
 export default Audit;

@@ -10,12 +10,14 @@ import Globe from '../vendor/lucide/globe.js';
 import Mail from '../vendor/lucide/mail.js';
 import ShieldCheck from '../vendor/lucide/shield-check.js';
 import LifeBuoy from '../vendor/lucide/life-buoy.js';
+import Search from '../vendor/lucide/search.js';
+import Server from '../vendor/lucide/server.js';
 import Activity from '../vendor/lucide/activity.js';
 import Scale from '../vendor/lucide/scale.js';
 import Settings from '../vendor/lucide/settings.js';
 
-const icons = {
-  overview: LayoutDashboard, users: Users, websites: Monitor, apps: Blocks, tools: Settings, store: Globe, files: Folder,
+const icons = { search: Search, analytics: Activity, automation: Activity, account: ShieldCheck, operations: LayoutDashboard, imports: ArchiveRestore,
+  overview: LayoutDashboard, users: Users, websites: Monitor, apps: Blocks, tools: Server, store: Globe, files: Folder,
   databases: Database, backups: ArchiveRestore, dns: Globe, email: Mail, security: ShieldCheck, firewall: ShieldCheck, ssl: ShieldCheck,
   tickets: LifeBuoy, audit: Activity, licenses: Scale, storage: Database, updates: ArchiveRestore, settings: Settings,
 };

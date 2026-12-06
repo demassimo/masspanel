@@ -1,0 +1,101 @@
+dialog::backdrop {
+  background: #10223e80
+}
+dialog.mp-dialog {
+  border: 1px solid var(--mp-line);
+  border-radius: 12px;
+  padding: 28px;
+  width: min(460px,calc(100vw - 32px));
+  color: var(--mp-text);
+  box-shadow: 0 20px 80px #10223e33
+}
+dialog.mp-dialog h2 {
+  margin: 0 0 12px
+}
+dialog.mp-dialog p {
+  color: var(--mp-muted)
+}
+dialog.mp-dialog label {
+  display: grid;
+  gap: 6px
+}
+dialog.mp-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px
+}
+dialog.mp-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(560px,100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: 100vw;
+  border: 0;
+  border-left: 1px solid var(--mp-line);
+  border-radius: 0;
+  padding: 24px;
+  overflow-y: auto;
+  background: #fff;
+  color: var(--mp-text)
+}
+.mp-drawer>header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 0 20px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--mp-line)
+}
+.mp-drawer>header h2 {
+  margin: 0;
+  font-size: 22px
+}
+.mp-drawer form {
+  padding: 0;
+  display: grid;
+  gap: 18px
+}
+.mp-drawer label {
+  display: grid;
+  gap: 6px;
+  margin: 0
+}
+.mp-drawer footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--mp-line)
+}
+.mp-drawer .drawer-note {
+  padding: 0;
+  margin: 0;
+  color: var(--mp-muted);
+  font-size: 14px
+}
+.mp-drawer input,.mp-drawer select {
+  width: 100%
+}
+.mp-drawer .drawer-note+label {
+  margin-top: 0
+}
+.mp-drawer form>label {
+  min-height: 0;
+  max-height: none
+}
+.mp-drawer form>footer button {
+  flex: 0 0 auto
+}
+.mp-drawer form>footer {
+  width: 100%;
+  justify-self: stretch;
+  align-items: center
+}
+.mp-drawer label input,.mp-drawer label select {
+  align-self: start
+}

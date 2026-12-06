@@ -1,3 +1,4 @@
+@layer legacy {
 .app-page-header { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; margin-bottom:22px; }
 .app-page-header h1 { margin-bottom:6px; }
 .app-page-header p { margin:0; color:var(--muted); }
@@ -46,3 +47,5 @@
 @media (max-width:1050px) { .app-catalog-table { overflow-x:auto; } .app-catalog-head,.app-catalog-row { min-width:920px; } }
 @media (max-width:760px) { .app-page-header,.app-catalog-toolbar { flex-direction:column; } .app-catalog-toolbar .search-box { width:100%; max-width:none; } .app-categories { width:100%; overflow-x:auto; flex-wrap:nowrap; padding-bottom:2px; } .featured-application { grid-template-columns:auto minmax(0,1fr); padding:17px; } .featured-application>button { grid-column:1/-1; width:100%; } .app-actions { min-width:220px; } }
 @media (max-width:480px) { .app-install-facts { grid-template-columns:1fr; } }
+
+}

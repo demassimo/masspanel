@@ -1,0 +1,270 @@
+/* Feature layouts retain their specific visualizations; shared controls come from ui/. */
+.operations-page {
+  padding: 0;
+  max-width: none;
+  margin: 0
+}
+.operations-page>header {
+  margin: 0 0 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--mp-line)
+}
+.operations-page>header h1 {
+  margin: 0 0 8px
+}
+.ops-card,.tools-panel,.data-panel,.dashboard-section,.settings-panel {
+  border: 1px solid var(--mp-line);
+  border-radius: 8px;
+  box-shadow: none;
+  background: #fff
+}
+.ops-card {
+  padding: 24px;
+  margin-bottom: 24px
+}
+.ops-card p,.operations-page p {
+  font-size: 14px;
+  color: var(--mp-muted);
+  line-height: 1.6
+}
+.ops-card button {
+  padding: 9px 14px;
+  font-size: 14px;
+  border-radius: 8px
+}
+.ops-card input,.ops-card select,.ops-card textarea {
+  border-radius: 8px;
+  font-size: 14px
+}
+.tools-canvas,.dashboard-canvas {
+  padding: 0
+}
+.tools-panel>header {
+  padding: 18px 20px
+}
+.tools-panel>header h2 {
+  font-size: 18px
+}
+.tools-panel>header p {
+  font-size: 13px
+}
+.package-form label,.cron-form label,.php-limit-grid label {
+  font-size: 13px
+}
+.task-list>article {
+  font-size: 13px
+}
+.task-list button {
+  font-size: 13px
+}
+.data-workspace {
+  padding: 0
+}
+.data-panel>header h2 {
+  font-size: 18px
+}
+.data-panel>header p,.database-grid article span {
+  font-size: 13px
+}
+.overview-heading .live-indicator {
+  font-size: 13px
+}
+.dashboard-section {
+  padding: 20px
+}
+.settings-tabs {
+  gap: 8px
+}
+.settings-panel {
+  padding: 24px
+}
+.explorer-shell {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%
+}
+.explorer-modal>section {
+  border-radius: 12px
+}
+.health-site {
+  border-radius: 8px
+}
+.health-site button {
+  border-radius: 8px
+}
+.ops-tag {
+  border-radius: 5px;
+  padding: 4px 8px
+}
+.eyebrow,.health-kicker {
+  display: none
+}
+.login-shell {
+  background: var(--mp-soft)
+}
+.login-panel {
+  border: 1px solid var(--mp-line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 60px #10223e0c
+}
+.login-panel .brand {
+  font-size: 24px
+}
+.login-panel h1 {
+  font-size: 30px
+}
+.login-panel label {
+  font-size: 14px
+}
+.form-success {
+  padding: 14px;
+  border: 1px solid #b6d9c6;
+  border-radius: 8px;
+  background: #f1faf5;
+  color: #16623b
+}
+.tools-panel,.data-panel,.ops-card,.settings-panel,.dashboard-section {
+  min-width: 0
+}
+.page-body>main {
+  min-width: 0
+}
+.mail-service-rail small,.service-domain-strip small,.dns-workspace-heading p {
+  font-size: 13px
+}
+.certificate-actions {
+  flex-wrap: wrap
+}
+.page-body .feature-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 24px
+}
+.feature-tabs a {
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--mp-line);
+  color: var(--mp-muted)
+}
+.feature-tabs a[aria-current=page] {
+  color: var(--mp-blue);
+  background: #f0f5ff;
+  border-color: #b6cdf5
+}
+.account-impersonation {
+  padding: 12px 32px;
+  background: #fff2dc;
+  color: #785019
+}
+.setup-checklist {
+  display: grid;
+  gap: 16px
+}
+.setup-checklist>article {
+  border-bottom: 1px solid var(--mp-line);
+  padding: 12px 0
+}
+.setup-checklist h3 {
+  margin: 0 0 10px
+}
+@media(max-width:760px) {
+  .ops-card,.settings-panel,.dashboard-section {
+    padding: 16px
+  }
+  .tools-panel>header {
+    flex-wrap: wrap
+  }
+  .mail-service-rail,.service-domain-strip {
+    margin-bottom: 20px
+  }
+  .page-body .overview-grid {
+    grid-template-columns: 1fr 1fr
+  }
+  .explorer-shell {
+    display: block
+  }
+  .explorer-shell>aside {
+    width: auto
+  }
+  .explorer-shell>aside:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+    max-height: 180px;
+    overflow: auto
+  }
+  .explorer-shell>aside:first-child h3 {
+    width: 100%
+  }
+  .explorer-shell>aside:first-child button {
+    width: auto
+  }
+  .explorer-header-actions {
+    flex-wrap: wrap
+  }
+  .data-create {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch
+  }
+  .data-summary {
+    grid-template-columns: 1fr
+  }
+  .database-grid {
+    grid-template-columns: 1fr
+  }
+  .tools-resource-grid {
+    grid-template-columns: 1fr
+  }
+  .ops-row {
+    align-items: flex-start;
+    flex-wrap: wrap
+  }
+  .health-grid {
+    grid-template-columns: 1fr
+  }
+  .account-impersonation {
+    padding: 12px 16px
+  }
+}
+.settings-layout {
+  display: block;
+  max-width: 900px
+}
+.settings-stack {
+  display: block
+}
+.settings-stack:empty {
+  display: none
+}
+.settings-panel {
+  margin-bottom: 24px
+}
+.resource-disclosure {
+  border: 1px solid var(--mp-line);
+  border-radius: 8px;
+  padding: 16px 20px;
+  margin: 16px 0
+}
+.resource-disclosure>summary {
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 28px
+}
+.resource-disclosure[open]>summary {
+  margin-bottom: 18px
+}
+.resource-disclosure .mail-domain-manager {
+  margin: 0
+}
+.page-body .loading {
+  height: auto;
+  min-height: 220px;
+  font-size: 16px
+}
+.mp-drawer[open] {
+  background: #fff
+}
