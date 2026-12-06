@@ -58,7 +58,7 @@ not a signed public release installation or a public-ACME end-to-end engine run.
 | Panel files/SQLite rollback and operations timer restoration | Passed |
 | Mail protocol health after rollback | Passed |
 | Completed bootstrap preserves secrets and live configuration | Passed |
-| Unit suite | 102 tests passed locally |
+| Unit suite | 108 tests passed locally |
 
 The certificate test substitutes only issuance with a synthetic private issuer;
 actual helper configuration, hook execution, trust and hostname checks run normally.
@@ -69,6 +69,39 @@ Captured packages: Gromox `3.14.225.m8b00a9cf-1+56.1`, Grommunio Web
 Postfix `3.8.6-1ubuntu0.1`, MariaDB `1:10.11.14-0ubuntu0.24.04.1`,
 Nginx `1.24.0-2ubuntu7.21`, PHP-FPM `8.3.6-0ubuntu0.24.04.14`.
 Upstream repositories remain moving sources; these are observed versions, not pins.
+
+## Automatic installer acceptance
+
+A subsequent clean Ubuntu 24.04 VM ran all ten stages through the same engine
+used by the browser form: core, web, DNS, mail, tools, mail security, host security,
+identity, certificates and final health. No operator service-configuration steps
+were needed. DNS answers and certificate issuance were explicit lab fixtures;
+all provisioning, service checks, HTTPS trust and administrator login ran normally.
+This does not validate public DNS propagation or Let's Encrypt issuance.
+
+The corrected run passed:
+
+- Completion marker only after all ten stages, protected log redaction and a
+  SHA-256-verified pre-install configuration archive.
+- UFW with the SSH/hosting/mail/DNS ports, Fail2ban jails and persistent panel
+  address block lists; the updater does not enable a competing firewall manager.
+- Rspamd-to-ClamAV rejection of the harmless EICAR test attachment.
+- Anonymous tool access denied and authenticated file-manager access successful.
+- Saved public IPv4 used for a panel-created zone instead of the VM's NAT address.
+- The client, mail delivery, protocol, webmail and isolation checks above.
+- Reboot with a running system, firewall/jails, antivirus rejection, authenticated
+  file manager, mail login/delivery, webmail and required hosting services intact.
+
+The lab's updater timer was disabled after the final health stage to prevent
+external update requests. DNS/ACME were simulated; public Internet mail remained
+blocked. VM disks, configuration archives and Git bundles were retained privately.
+
+`qa/native_installer_engine_smoke.py` exercises the full engine on a fresh
+`masspanel-lab` VM with the verified release extracted at `/home/lab/stage`.
+It uses `qa/native_lab_issuer.py` to replace Certbot **inside that disposable VM**
+with a private test issuer. Both require root and `MASSPANEL_DISPOSABLE_TEST=1`.
+Run `qa/native_automatic_setup_smoke.py` after completion and after reboot to check
+the archive, firewall, scanner, public address and authenticated tool access.
 
 ## Reproducing the mail checks
 
@@ -88,7 +121,7 @@ infrastructure details. Backups and the pre-change Git bundle were retained.
 ## Remaining release gates
 
 Public DNS/ACME, external mail deliverability, full mail/SQL restore onto a second
-machine, signed live upgrades, reboot acceptance of the entire engine, exhaustive
+machine, signed live upgrades, exhaustive
 application/security integration, mailbox quota enforcement and other-OS runtimes
 remain unvalidated. The older [VM report](VM_ACCEPTANCE.md) is historical evidence
 of the failure that prompted this repair. Do not promote OS candidates or claim
