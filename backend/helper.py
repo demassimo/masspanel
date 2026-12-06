@@ -615,6 +615,18 @@ def dns_value(record_type, value):
     return value
 
 
+def server_ipv4():
+    path = Path("/etc/masspanel/network.json")
+    if path.exists():
+        info = path.stat()
+        if info.st_uid != 0 or info.st_mode & 0o022 or path.is_symlink():
+            fail("Unsafe server network configuration.")
+        return str(ipaddress.IPv4Address(json.loads(path.read_text())["public_ip"]))
+    route = run(["/usr/sbin/ip", "-4", "route", "get", "1.1.1.1"]).stdout.split()
+    try: return str(ipaddress.IPv4Address(route[route.index("src") + 1]))
+    except (ValueError, IndexError): fail("Could not determine the server IPv4 address.")
+
+
 def sync_dns(payload):
     domain = payload.get("domain", "")
     if not isinstance(domain, str) or not DOMAIN.fullmatch(domain): fail("Invalid domain name.")
@@ -626,10 +638,7 @@ def sync_dns(payload):
         fail("Invalid authoritative nameserver configuration.")
     records = payload.get("records", [])
     if not isinstance(records, list) or len(records) > 500: fail("Invalid DNS record set.")
-    route = run(["/usr/sbin/ip", "-4", "route", "get", "1.1.1.1"]).stdout.split()
-    try: server_ip = route[route.index("src") + 1]
-    except (ValueError, IndexError): fail("Could not determine the server IPv4 address.")
-    ipaddress.ip_address(server_ip)
+    server_ip = server_ipv4()
     serial = str(int(dt.datetime.now(dt.timezone.utc).timestamp()))
     lines = [
         "$TTL 3600",
@@ -1296,10 +1305,7 @@ def cloudflare_sync(payload):
     if not DOMAIN.fullmatch(domain) or not DOMAIN.fullmatch(scope) or not isinstance(records, list) or len(records) > 500: fail("Invalid Cloudflare DNS request.")
     records = list(records)
     if bool(payload.get("ensure_apex")) and not any(str(item.get("type", "")).upper() == "A" and str(item.get("name", "")).strip().rstrip(".") in {"", "@"} for item in records):
-        route = run(["/usr/sbin/ip", "-4", "route", "get", "1.1.1.1"]).stdout.split()
-        try: server_ip = route[route.index("src") + 1]
-        except (ValueError, IndexError): fail("Could not determine the public server address for Cloudflare.")
-        if ipaddress.ip_address(server_ip).version != 4: fail("Could not determine the public server address for Cloudflare.")
+        server_ip = server_ipv4()
         records.append({"type":"A", "name":"@", "value":server_ip, "ttl":300})
     connections = _cloudflare_connections()
     if not connections: fail("Connect Cloudflare first.")

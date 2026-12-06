@@ -30,16 +30,16 @@ if test -f "$stage/deploy/system-mail-sorter.py"; then
   systemctl daemon-reload
 fi
 if test -d "$stage/deploy/fail2ban"; then
-  if ! dpkg-query -W -f='${Status}\n' fail2ban firewalld 2>/dev/null | grep -c 'install ok installed' | grep -qx '2'; then
+  if ! dpkg-query -W -f='${Status}\n' fail2ban nftables 2>/dev/null | grep -c 'install ok installed' | grep -qx '2'; then
     apt-get update
-    DEBIAN_FRONTEND=noninteractive apt-get install -y fail2ban firewalld
+    DEBIAN_FRONTEND=noninteractive apt-get install -y fail2ban nftables
   fi
   install -m 0644 -o root -g root "$stage/deploy/fail2ban/masspanel-auth.conf" /etc/fail2ban/filter.d/masspanel-auth.conf
   install -m 0644 -o root -g root "$stage/deploy/fail2ban/grommunio-web-auth.conf" /etc/fail2ban/filter.d/grommunio-web-auth.conf
   install -m 0644 -o root -g root "$stage/deploy/fail2ban/masspanel.local" /etc/fail2ban/jail.d/masspanel.local
   install -m 0755 -o root -g root "$stage/deploy/masspanel-fail2ban-ignore" /usr/local/libexec/masspanel-fail2ban-ignore
   fail2ban-client -t
-  systemctl enable --now firewalld fail2ban >/dev/null
+  systemctl enable --now fail2ban >/dev/null
   systemctl restart fail2ban
 fi
 if test -f "$stage/deploy/runtime-patches/class.webappauthentication.php" && test -d /usr/share/grommunio-web/server/includes/core; then

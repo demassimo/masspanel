@@ -22,7 +22,9 @@ end-to-end acceptance. Keep other OS candidates blocked until their runtime port
 for resolver detection, service runtime permissions and rollback timers. The
 initial clean Grommunio installation failed. The [native mail repair](NATIVE_MAIL_VALIDATION.md)
 now passes clean Ubuntu component installation, real panel provisioning, internal
-mail delivery and TLS/rollback checks. Public ACME, external delivery and full
+mail delivery and TLS/rollback checks. The full shared installer engine also passes
+a clean Ubuntu run and reboot acceptance using fixture DNS and a trusted private
+CA, including automatic firewall, antivirus and integrated-tool setup. Public ACME, external delivery and full
 mail/SQL recovery remain required before general release.
 
 [Illustrated installation and operating manuals](manuals/README.md) now include

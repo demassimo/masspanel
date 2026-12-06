@@ -1,0 +1,12 @@
+[Unit]
+Description=MassPanel persistent address block lists
+After=ufw.service
+Before=fail2ban.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/masspanel.nft
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

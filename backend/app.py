@@ -1462,6 +1462,10 @@ def _public_dns(record_type, name):
 
 
 def _server_ipv4():
+    configured = os.environ.get("MASSPANEL_PUBLIC_IP", "")
+    if configured:
+        try: return str(ipaddress.IPv4Address(configured))
+        except ValueError: return ""
     try:
         route = subprocess.run(["/usr/sbin/ip", "-4", "route", "get", "1.1.1.1"], capture_output=True, text=True, timeout=5).stdout.split()
         return route[route.index("src") + 1]
@@ -2672,10 +2676,7 @@ def list_dns():
 @app.get("/api/dns/server")
 @require_auth
 def dns_server_status():
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route_probe:
-            route_probe.connect(("1.1.1.1", 53)); server_ip = route_probe.getsockname()[0]
-    except (OSError, ValueError): server_ip = ""
+    server_ip = _server_ipv4()
     with db() as c: zones = c.execute("SELECT domain FROM domains ORDER BY domain").fetchall()
     active = subprocess.run(["/usr/bin/systemctl", "is-active", "bind9"], capture_output=True, text=True, timeout=3, check=False).stdout.strip() == "active"
     listening = False

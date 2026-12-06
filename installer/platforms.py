@@ -79,6 +79,7 @@ def installation_plan(profile):
             {'id': 'mail', 'script': 'deploy/install-grommunio-runtime.sh', 'progress': 50},
             {'id': 'tools', 'script': 'deploy/install-integrated-tools-root.sh', 'progress': 65},
             {'id': 'mail-security', 'script': 'deploy/install-mail-security.sh', 'progress': 70},
+            {'id': 'security', 'script': 'deploy/install-host-security.sh', 'progress': 73},
             {'id': 'identity', 'script': 'installer/finalize.py', 'progress': 75},
             {'id': 'certificates', 'script': 'installer/finalize.py', 'progress': 82},
             {'id': 'health', 'script': 'installer/finalize.py', 'progress': 96},

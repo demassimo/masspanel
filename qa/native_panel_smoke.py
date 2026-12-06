@@ -3,7 +3,8 @@
 import http.cookiejar,json,os,pwd,secrets,socket,ssl,subprocess,urllib.request,urllib.error
 from pathlib import Path
 assert os.environ.get('MASSPANEL_DISPOSABLE_TEST') == '1' and os.geteuid()==0 and socket.gethostname()=='masspanel-lab'
-ctx=ssl.create_default_context(cafile='/etc/masspanel/tls/masspanel.crt')
+ctx=ssl.create_default_context()
+ctx.load_verify_locations(cafile='/etc/masspanel/tls/masspanel.crt')
 class Client:
     def __init__(self):
         self.csrf='';self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),urllib.request.HTTPSHandler(context=ctx))
@@ -35,7 +36,8 @@ assert not any(d['domain']=='example.test' for d in bob.call('/api/domains')['do
 mail_password=secrets.token_urlsafe(28)
 admin.call('/api/emails','POST',{'domain':'example.test','localpart':'hello','password':mail_password,'confirm_password':mail_password,'quota_mb':512},201)
 import smtplib,imaplib
-mailctx=ssl.create_default_context(cafile='/etc/grommunio-common/ssl/server-bundle.pem')
+mailctx=ssl.create_default_context()
+mailctx.load_verify_locations(cafile='/etc/grommunio-common/ssl/server-bundle.pem')
 with smtplib.SMTP('mail.masspanel.test',587,timeout=20) as smtp:
     smtp.starttls(context=mailctx);smtp.login('hello@example.test',mail_password)
 with imaplib.IMAP4_SSL('mail.masspanel.test',993,ssl_context=mailctx,timeout=20) as imap:

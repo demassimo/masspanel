@@ -4,6 +4,7 @@ import errno
 import platform
 import shutil
 import socket
+import subprocess
 from pathlib import Path
 
 from platforms import platform_for, read_os_release
@@ -19,7 +20,7 @@ CONFLICTS = {
     '/var/lib/mysql/mysql': 'existing database server',
     '/etc/postfix/main.cf': 'existing mail server',
 }
-PORTS = (25, 53, 80, 110, 143, 443, 465, 587, 993, 995, 8100, 8443)
+PORTS = (24, 25, 53, 80, 110, 143, 443, 465, 587, 993, 995, 3306, 5000, 6379, 8090, 8100, 8443, 10080, 10443, 11332, 11334)
 
 
 def inspect_host(root=Path('/'), architecture=None, require_installable=True):
@@ -50,6 +51,8 @@ def inspect_host(root=Path('/'), architecture=None, require_installable=True):
         add('memory', False, 'Cannot determine physical memory.')
     # A fixture root never probes the actual developer machine's sockets.
     if root == Path('/'):
+        existing_firewall = subprocess.run(['systemctl','is-active','--quiet','firewalld'], check=False).returncode == 0
+        add('firewall', not existing_firewall, 'Active firewalld requires review before configuring UFW.' if existing_firewall else 'No competing active firewalld manager.')
         occupied = []
         default_stub = only_systemd_stub()
         for port in PORTS:

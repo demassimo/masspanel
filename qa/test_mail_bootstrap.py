@@ -127,3 +127,23 @@ class MailBootstrapTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class NetworkConfigurationTests(unittest.TestCase):
+    def test_configured_public_address_wins_over_nat_route(self):
+        path=MagicMock()
+        path.exists.return_value=True
+        path.is_symlink.return_value=False
+        path.stat.return_value.st_uid=0
+        path.stat.return_value.st_mode=0o100644
+        path.read_text.return_value='{"public_ip":"8.8.8.8"}'
+        with patch.object(helper,'Path',return_value=path),patch.object(helper,'run') as command:
+            self.assertEqual(helper.server_ipv4(),'8.8.8.8')
+            command.assert_not_called()
+            path.stat.return_value.st_mode=0o100666
+            with self.assertRaises(SystemExit): helper.server_ipv4()
+
+    def test_existing_install_without_network_file_retains_route_detection(self):
+        path=MagicMock();path.exists.return_value=False
+        response=MagicMock();response.stdout='1.1.1.1 via 10.0.0.1 dev eth0 src 10.0.0.2'
+        with patch.object(helper,'Path',return_value=path),patch.object(helper,'run',return_value=response):
+            self.assertEqual(helper.server_ipv4(),'10.0.0.2')

@@ -672,3 +672,11 @@ class BackendFeatureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class InstallerAddressTests(unittest.TestCase):
+    def test_installer_public_ip_overrides_private_interface_address(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ,{'MASSPANEL_PUBLIC_IP':'8.8.8.8'}),patch.object(panel.subprocess,'run') as route:
+            self.assertEqual(panel._server_ipv4(),'8.8.8.8');route.assert_not_called()
+        with patch.dict(os.environ,{'MASSPANEL_PUBLIC_IP':'invalid'}):
+            self.assertEqual(panel._server_ipv4(),'')

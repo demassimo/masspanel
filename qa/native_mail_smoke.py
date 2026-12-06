@@ -20,7 +20,8 @@ host = 'mail.masspanel.test'
 if host not in Path('/etc/hosts').read_text():
     with Path('/etc/hosts').open('a') as f:
         f.write('\n127.0.0.1 '+host+'\n')
-ctx = ssl.create_default_context(cafile='/etc/grommunio-common/ssl/server-bundle.pem')
+ctx = ssl.create_default_context()
+ctx.load_verify_locations(cafile='/etc/grommunio-common/ssl/server-bundle.pem')
 result = {}
 def command(args, **kwargs):
     return subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kwargs)

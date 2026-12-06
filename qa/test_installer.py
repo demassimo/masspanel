@@ -298,8 +298,74 @@ class JournalTests(unittest.TestCase):
                  patch('engine.check_dns'),patch('engine.backup_configuration',return_value='protected-backup'), \
                  patch('engine.execute',side_effect=execute) as runner:
                 engine.install_server(VALID,root,lambda x:None)
-                self.assertEqual(runner.call_count,9)
+                self.assertEqual(runner.call_count,len(platforms.installation_plan(profile)['steps']))
                 self.assertEqual(json.loads(marker.read_text())['phase'],'complete')
 
 
 if __name__=='__main__':unittest.main()
+
+class AutomaticSetupTests(unittest.TestCase):
+    def test_all_stages_run_and_success_marker_requires_final_health(self):
+        for fail_step in (None, 'security', 'certificates', 'health'):
+            with self.subTest(fail_step=fail_step), tempfile.TemporaryDirectory() as folder:
+                root=Path(folder)
+                for name in ('backend/app.py','frontend/dist/index.html','deploy/install.sh','VERSION'):
+                    path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('test')
+                profile=platforms.platform_for({'ID':'ubuntu','VERSION_ID':'24.04'},'x86_64')
+                expected=[step['id'] for step in platforms.installation_plan(profile)['steps']]
+                observed=[]
+                def execute(command,env,log,emit,secrets):
+                    step=json.loads((root/'state/state.json').read_text())['current_step']
+                    observed.append(step)
+                    self.assertEqual(env['MASSPANEL_PUBLIC_IP'],VALID['public_ip'])
+                    self.assertEqual(env['MASSPANEL_INITIAL_PASSWORD'],VALID['admin_password'])
+                    if step==fail_step: raise RuntimeError('fixture failure')
+                with patch.object(engine.os,'geteuid',return_value=0), patch.object(engine,'verify_release'), \
+                     patch.object(engine,'source_digest',return_value='fixture'), patch.object(engine,'check_dns'), \
+                     patch.object(engine,'STATE_DIR',root/'state'),patch.object(engine,'COMPLETE',root/'complete'), \
+                     patch.object(engine,'inspect_host',return_value={'ok':True,'platform':profile}), \
+                     patch.object(engine,'backup_configuration',return_value='protected-backup'), \
+                     patch.object(engine,'execute',side_effect=execute):
+                    if fail_step:
+                        with self.assertRaisesRegex(RuntimeError,'fixture failure'): engine.install_server(VALID,root,lambda line:None)
+                    else: engine.install_server(VALID,root,lambda line:None)
+                self.assertEqual(observed,expected[:expected.index(fail_step)+1] if fail_step else expected)
+                self.assertEqual((root/'complete').exists(),fail_step is None)
+                state=json.loads((root/'state/state.json').read_text())
+                self.assertEqual(state['phase'],'failed' if fail_step else 'complete')
+                self.assertNotIn(VALID['admin_password'],json.dumps(state))
+
+    def test_missing_antivirus_or_file_manager_blocks_completion(self):
+        import subprocess
+        for service in ('clamav-daemon','masspanel-filebrowser','fail2ban','masspanel-firewall'):
+            def run(args,**kwargs):
+                if args==['systemctl','is-active','--quiet',service]: raise subprocess.CalledProcessError(3,args)
+            with self.subTest(service=service),patch.object(finalize,'run',side_effect=run),patch.object(finalize,'check_mail') as mail:
+                with self.assertRaises(subprocess.CalledProcessError): finalize.health()
+                mail.assert_not_called()
+
+class AutomaticIdentityTests(unittest.TestCase):
+    def test_identity_persists_public_ip_and_form_settings_without_password(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            environment=root/'masspanel.env';environment.write_text('MASSPANEL_SECRET_KEY=existing-secret\nMASSPANEL_PUBLIC_IP=1.1.1.1\n');environment.chmod(0o640)
+            database=root/'panel.db'
+            with sqlite3.connect(database) as connection:
+                connection.execute('CREATE TABLE panel_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT,updated_at TEXT)')
+            connect=sqlite3.connect
+            with patch.dict(os.environ,{'MASSPANEL_'+key.upper():value for key,value in VALID.items()}), \
+                 patch.object(finalize,'Path',side_effect=lambda value:root/Path(value).name), \
+                 patch.object(finalize.sqlite3,'connect',side_effect=lambda _:connect(database)):
+                finalize.identity();finalize.identity()
+            self.assertEqual(environment.read_text().count('MASSPANEL_PUBLIC_IP='),1)
+            self.assertIn('MASSPANEL_PUBLIC_IP=8.8.8.8',environment.read_text())
+            self.assertIn('existing-secret',environment.read_text())
+            self.assertEqual(environment.stat().st_mode&0o777,0o640)
+            self.assertNotIn(VALID['admin_password'],environment.read_text())
+            self.assertEqual(json.loads((root/'network.json').read_text()),{'public_ip':'8.8.8.8'})
+            with sqlite3.connect(database) as connection:
+                settings=dict(connection.execute('SELECT setting_key,setting_value FROM panel_settings'))
+            self.assertEqual(settings['public_url'],'https://'+VALID['panel_host'])
+            self.assertEqual(settings['mail_hostname'],VALID['mail_host'])
+            self.assertEqual(settings['company_name'],VALID['panel_name'])
